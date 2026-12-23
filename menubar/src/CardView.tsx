@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import { type Answered, type Card, type Hint, cueTitle, hintText, verdict } from "../../resources/js/lib/study";
+import { type Answered, type Card, type Hint, cueTitle, drawingUrl, hintText, verdict } from "../../resources/js/lib/study";
 import * as api from "./api";
 import { Example } from "./Example";
 
@@ -116,6 +116,12 @@ export function CardView({ card, onStart, onNext }: Props) {
         <p className="definition">
           You wrote <b>{mixed_up.term}</b>, which is different: {mixed_up.definition}
         </p>
+      )}
+      {term.picture && (
+        <figure>
+          <img src={drawingUrl(term.picture)} alt={`Drawing of ${term.term}`} />
+          {term.picture_note && <figcaption>{term.picture_note}</figcaption>}
+        </figure>
       )}
     </>
   );

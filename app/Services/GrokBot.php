@@ -92,7 +92,7 @@ class GrokBot
             : 'on a topic you choose from their progress';
 
         return "Vocab's owner wants {$request->count} new terms {$about}. In the Vocab connector, call get-progress first and avoid every term it lists. ".
-            "Then call add-terms once with request_id {$request->id}, under the matching name from its topics list if there is one. Give every term a definition, an effect, two situations, an example prompt and a weak_prompt, and a source where you have one.";
+            "Then call add-terms once with request_id {$request->id}, under the matching name from its topics list if there is one. Give every term a definition, an effect, two situations, an example prompt and a weak_prompt, a picture if the term is something you can see, and a source where you have one.";
     }
 
     private function fail(string $message): never

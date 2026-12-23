@@ -1,12 +1,13 @@
 import { AskGrok } from '@/components/ask-grok';
 import { CopyButton } from '@/components/copy-button';
+import { Picture } from '@/components/picture';
 import { Meter } from '@/components/points-bar';
 import { Steering } from '@/components/steering';
 import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
-import { type GrokStatus, type Suggestion, type Word } from '@/lib/study';
+import { type GrokStatus, type Suggestion, type Word, drawingUrl } from '@/lib/study';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -206,9 +207,19 @@ function TopicHeading({ name, canRename }: { name: string; canRename: boolean })
 function Row({ term, stage }: { term: Term; stage: Stage }) {
     return (
         <li className="border-t">
-            <details>
+            <details className="group">
                 <summary className="grid cursor-pointer list-none items-baseline gap-x-6 gap-y-1 py-3 sm:grid-cols-[14rem_minmax(0,1fr)_6rem] [&::-webkit-details-marker]:hidden">
-                    <span className="font-serif text-lg font-semibold">{term.term}</span>
+                    <span>
+                        <span className="font-serif text-lg font-semibold">{term.term}</span>
+                        {term.picture && (
+                            <img
+                                src={drawingUrl(term.picture)}
+                                alt=""
+                                loading="lazy"
+                                className="mt-1 hidden w-44 rounded group-open:hidden sm:block"
+                            />
+                        )}
+                    </span>
                     <span className="text-muted-foreground">{term.definition}</span>
                     <span className="text-sm sm:text-right">{stage}</span>
                 </summary>
@@ -225,6 +236,7 @@ function Detail({ term }: { term: Term }) {
 
     return (
         <div className="max-w-2xl space-y-4 pb-6 sm:ml-[15.5rem]">
+            <Picture term={term.term} picture={term.picture} note={term.picture_note} />
             {term.weak_prompt && <p className="text-muted-foreground">Instead of: {term.weak_prompt}</p>}
             <p>
                 <TermPrompt prompt={term.prompt} term={term.term} />

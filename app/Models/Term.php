@@ -81,7 +81,7 @@ class Term extends Model
     public function reveal(): array
     {
         return [
-            ...$this->only(['id', 'term', 'topic', 'category', 'definition', 'effect', 'weak_prompt', 'prompt', 'source_title', 'source_url', 'held_days']),
+            ...$this->only(['id', 'term', 'topic', 'category', 'definition', 'effect', 'picture', 'picture_note', 'weak_prompt', 'prompt', 'source_title', 'source_url', 'held_days']),
             'situation' => $this->situations[0] ?? null,
             'trial' => $this->trialSummary(),
         ];

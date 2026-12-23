@@ -1,3 +1,4 @@
+import { Picture } from '@/components/picture';
 import { Steering } from '@/components/steering';
 import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
@@ -106,6 +107,11 @@ export function StudyCard({ card, onNext }: { card: Card; onNext: () => void }) 
                 <p className="mt-4">
                     You wrote <b className="font-medium">{mixed_up.term}</b>, which is different: {mixed_up.definition}
                 </p>
+            )}
+            {term.picture && (
+                <div className="mt-6">
+                    <Picture term={term.term} picture={term.picture} note={term.picture_note} />
+                </div>
             )}
 
             {writing ? (

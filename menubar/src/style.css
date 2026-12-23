@@ -137,6 +137,9 @@ progress::-webkit-progress-bar { background: var(--line); border-radius: 3px; }
 progress::-webkit-progress-value { background: var(--marker); border-radius: 3px; transition: width 0.5s; }
 .earned { display: inline-block; padding: 0 5px; border-radius: 3px; background: var(--marker); color: #1d2126; animation: pop 0.3s ease-out; }
 @keyframes pop { from { transform: scale(0.6); } 60% { transform: scale(1.12); } }
+.entry figure { margin: 14px 0 0; }
+.entry figure img { display: block; width: 100%; border-radius: 8px; }
+.entry figcaption { margin-top: 6px; }
 .effect { margin-top: 14px; padding-left: 12px; border-left: 3px solid var(--marker); }
 .effect .meta, .side .meta { margin: 0; font-size: 12px; }
 .side { margin-top: 14px; padding: 10px 12px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; }

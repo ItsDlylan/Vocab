@@ -9,8 +9,10 @@ use App\Mcp\Tools\LogUse;
 use App\Models\Term;
 use App\Models\TermUse;
 use App\Models\User;
+use App\Rules\Drawing;
 use App\Services\TermInbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Validator;
 use Tests\TestCase;
 
 class ConnectionsTest extends TestCase
@@ -49,6 +51,15 @@ class ConnectionsTest extends TestCase
         $this->withToken($key)->getJson('/api/study')->assertForbidden();
     }
 
+    public function test_the_claude_key_opens_the_same_tools_as_grok(): void
+    {
+        $key = $this->key('claude');
+
+        $this->assertSame('Claude', $this->user->tokens()->sole()->name);
+        $this->mcp($key)->assertOk()->assertJsonCount(3, 'result.tools');
+        $this->withToken($key)->getJson('/api/study')->assertForbidden();
+    }
+
     public function test_the_menu_bar_key_opens_the_study_api_and_nothing_else(): void
     {
         $key = $this->key('menubar');
@@ -83,6 +94,24 @@ class ConnectionsTest extends TestCase
         $term = $this->user->terms()->where('key', 'ducking')->sole();
         $this->assertSame([Term::INBOX, 'grok', 'Audio'], [$term->status, $term->origin, $term->topic]);
         $this->assertNotSame('Changed', $this->user->terms()->where('key', 'idempotent')->sole()->definition);
+    }
+
+    public function test_grok_can_send_pictures_and_add_one_to_a_known_word(): void
+    {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><circle cx="9" cy="9" r="5"/></svg>';
+        $item = fn (string $term, string $picture) => ['term' => $term, 'definition' => 'Changed', 'prompt' => 'p', 'situations' => ['a', 'b'], 'picture' => $picture, 'picture_note' => 'A dot.'];
+        $send = fn (array ...$terms) => VocabServer::actingAs($this->user)->tool(AddTerms::class, ['topic' => 'Shaders', 'terms' => $terms]);
+
+        $send($item('Fresnel', $svg), $item('Idempotent', $svg), $item('Hitstop', $svg))->assertOk()->assertSee('"pictures_added":["Idempotent"]');
+        $terms = $this->user->terms()->get()->keyBy('key');
+        $this->assertSame([$svg, 'A dot.'], [$terms['fresnel']->picture, $terms['idempotent']->picture_note]);
+        $this->assertNotSame('Changed', $terms['idempotent']->definition);
+        $this->assertNotSame($svg, $terms['hitstop']->picture);
+
+        foreach (['', 'https://example.com/a.png', '<svg viewBox="0 0 1 1"/>', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">', '<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>', '<html/>', str_replace('/></svg>', '/><!--'.str_repeat('x', 40000).'--></svg>', $svg)] as $bad) {
+            $this->assertTrue(Validator::make(['picture' => $bad], ['picture' => ['required', new Drawing]])->fails(), substr($bad, 0, 80));
+        }
+        $send($item('Bloom', '<html/>'))->assertHasErrors();
     }
 
     public function test_grok_cannot_send_unsafe_links(): void

@@ -8,7 +8,7 @@ import AppLayout from '@/layouts/app-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import { Head, router, useForm } from '@inertiajs/react';
 
-type Kind = 'grok' | 'menubar';
+type Kind = 'grok' | 'claude' | 'menubar';
 
 interface Props {
     keys: { id: number; name: string; created_at: string; last_used_at: string | null }[];
@@ -51,6 +51,24 @@ export default function Connections({ keys, newKey, mcpUrl, appUrl, webhookConne
                         description="Lets you request words from the inbox or the menu bar. Set up the Grok bot above first."
                     />
                     <Webhook connected={webhookConnected} />
+                </section>
+
+                <section className="space-y-4">
+                    <HeadingSmall
+                        title="Claude"
+                        description="Lets Claude read your progress, send words to your inbox and log words you used. It can't delete anything."
+                    />
+                    {newKey?.kind === 'claude' ? (
+                        <NewKey
+                            steps="On claude.ai, open Connectors, choose Add custom connector and enter the URL. Then set Sign-in method to API key, paste the key, and set Send as to Authorization: Bearer."
+                            fields={[
+                                ['Server URL', mcpUrl],
+                                ['Key', newKey.value],
+                            ]}
+                        />
+                    ) : (
+                        <Button onClick={() => create('claude')}>Create a Claude key</Button>
+                    )}
                 </section>
 
                 <section className="space-y-4">

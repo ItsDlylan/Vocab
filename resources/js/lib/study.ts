@@ -17,6 +17,9 @@ export interface Word {
     definition: string;
     /** What the word gets a model to do that the vague prompt doesn't. */
     effect: string | null;
+    /** An SVG drawing of what the word means, for words you can see. */
+    picture: string | null;
+    picture_note: string | null;
     /** A problem the word solves. */
     situation: string | null;
     weak_prompt: string | null;
@@ -158,3 +161,6 @@ export function fromNow(iso: string): string {
     if (minutes < 60 * 24) return format.format(Math.round(minutes / 60), 'hour');
     return format.format(Math.round(minutes / 60 / 24), 'day');
 }
+
+/** Drawings can come from a bot, so they are only shown as images, where scripts can't run. */
+export const drawingUrl = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;

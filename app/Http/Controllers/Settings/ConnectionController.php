@@ -9,10 +9,13 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Keys for the Grok bot and the menu bar app. Each key can only do its own job. */
+/** Keys for the Grok bot, Claude and the menu bar app. Each key can only do its own job. */
 class ConnectionController extends Controller
 {
-    private const NAMES = ['grok' => 'Grok bot', 'menubar' => 'Menu bar app'];
+    private const NAMES = ['grok' => 'Grok bot', 'claude' => 'Claude', 'menubar' => 'Menu bar app'];
+
+    /** Claude uses the same three tools as Grok. */
+    private const ABILITIES = ['grok' => 'grok', 'claude' => 'grok', 'menubar' => 'menubar'];
 
     public function index(Request $request): Response
     {
@@ -33,7 +36,7 @@ class ConnectionController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate(['kind' => ['required', Rule::in(array_keys(self::NAMES))]]);
-        $token = $request->user()->createToken(self::NAMES[$data['kind']], [$data['kind']]);
+        $token = $request->user()->createToken(self::NAMES[$data['kind']], [self::ABILITIES[$data['kind']]]);
 
         // Shown once; only a hash is stored.
         return to_route('connections')->with('newKey', ['kind' => $data['kind'], 'value' => $token->plainTextToken]);

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Term;
 use App\Models\TermUse;
 use App\Models\User;
+use App\Rules\Drawing;
 use App\Services\AnswerChecker;
 use App\Services\Points;
 use App\Services\Progress;
@@ -13,6 +14,7 @@ use App\Services\TermInbox;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Validator;
 use Tests\TestCase;
 
 class StudyTest extends TestCase
@@ -71,7 +73,10 @@ class StudyTest extends TestCase
         app(TermInbox::class)->add($this->user, TermInbox::deck('creative'), null, 'deck');
         $this->assertSame(78, $this->user->terms()->count());
 
+        $this->assertSame(44, $this->user->terms()->whereNotNull('picture')->whereNotNull('picture_note')->count());
+
         foreach ($this->user->terms as $term) {
+            $this->assertTrue(Validator::make($term->only('picture'), ['picture' => ['nullable', new Drawing]])->passes(), $term->term);
             $this->assertCount(2, $term->situations, $term->term);
             $this->assertNotNull($term->effect, $term->term);
             foreach ([$term->term, ...$term->accept] as $form) {
@@ -291,5 +296,16 @@ class StudyTest extends TestCase
         $this->user->terms()->where('key', 'ducking')->update(['status' => Term::ACTIVE]);
         $card = $this->study->snapshot($this->user)['card'];
         $this->assertSame(['kind' => 'meaning', 'text' => 'Lowering music under speech.'], $card['cue']); // It has nothing better.
+    }
+
+    public function test_the_picture_comes_with_the_answer_and_not_with_the_question(): void
+    {
+        $this->user->terms()->where('key', '!=', 'hitstop')->update(['status' => Term::SKIPPED]);
+        $key = $this->user->createToken('Menu bar app', ['menubar'])->plainTextToken;
+
+        $study = $this->withToken($key)->getJson('/api/study')->assertOk();
+        $this->assertArrayNotHasKey('picture', $study->json('card'));
+        $this->withToken($key)->postJson('/api/terms/'.$study->json('card.id').'/answer', ['answer' => 'hitstop'])
+            ->assertOk()->assertJsonPath('term.picture', fn ($svg) => str_starts_with($svg, '<svg '));
     }
 }
