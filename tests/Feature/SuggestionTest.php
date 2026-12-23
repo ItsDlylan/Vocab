@@ -27,6 +27,8 @@ class SuggestionTest extends TestCase
         $this->user = User::factory()->create();
         app(TermInbox::class)->addStarterDeck($this->user);
         $this->term = $this->user->terms()->where('key', 'idempotent')->sole();
+        $this->user->terms()->whereKeyNot($this->term->id)->update(['status' => Term::SKIPPED]);
+        $this->term->update(['level' => 0, 'due_at' => now()->addMonth()]); // Caught up, so finds may show.
         Sanctum::actingAs($this->user, ['menubar']);
     }
 
@@ -34,7 +36,8 @@ class SuggestionTest extends TestCase
     {
         $this->getJson('/api/candidates')->assertOk()->assertJsonCount(0, 'candidates');
 
-        app(Study::class)->review($this->term, true);
+        $this->term->update(['due_at' => now()]);
+        app(Study::class)->answer($this->term, 'idempotent');
         $this->getJson('/api/candidates')->assertJsonCount(1, 'candidates')->assertJsonPath('candidates.0.term', 'Idempotent');
 
         $this->postJson("/api/terms/{$this->term->id}/suggestions", self::FOUND)->assertOk();
@@ -49,7 +52,7 @@ class SuggestionTest extends TestCase
         $this->postJson("$url/suggestions", self::FOUND)->assertJsonPath('suggestion.term', 'Idempotent')->assertJsonPath('suggestion.project', 'Shop');
 
         $this->postJson("$url/used", ['body' => 'Another prompt'])->assertJsonPath('suggestion.place', 'a.php, pay()');
-        $this->postJson("$url/used", ['body' => self::FOUND['prompt']])->assertJsonPath('suggestion', null)->assertJsonPath('streak', 1);
+        $this->postJson("$url/used", ['body' => self::FOUND['prompt']])->assertJsonPath('suggestion', null)->assertJsonPath('used_days', 1);
         $this->assertNotNull($this->term->suggestions()->sole()->used_at);
     }
 
@@ -76,5 +79,27 @@ class SuggestionTest extends TestCase
 
         Sanctum::actingAs($this->user, ['grok']);
         $this->getJson('/api/candidates')->assertForbidden();
+    }
+
+    public function test_the_hook_reports_words_and_times_only(): void
+    {
+        $words = $this->getJson('/api/words')->assertOk()->json('words');
+        $this->assertSame(['id', 'term', 'definition', 'phrases'], array_keys($words[0]));
+
+        $use = ['term_id' => $this->term->id, 'at' => now()->timestamp, 'prompted' => false];
+        $this->postJson('/api/uses', ['uses' => [$use, $use, ['term_id' => 999999] + $use]])->assertOk()->assertJsonPath('recorded', 1);
+        $this->postJson('/api/uses', ['uses' => [$use]])->assertJsonPath('recorded', 0); // Resent after a lost reply.
+        $this->assertNull($this->term->uses()->sole()->body);
+    }
+
+    public function test_tests_on_claude_add_up_and_a_round_is_kept(): void
+    {
+        $url = "/api/terms/{$this->term->id}";
+        $trial = ['model' => 'haiku', 'tries' => 3, 'vague_hits' => 0, 'word_hits' => 3, 'plain_hits' => 2, 'vague_reply' => 'a', 'word_reply' => 'b', 'plain_reply' => 'c'];
+        $this->postJson("$url/trial", $trial)->assertOk();
+        $this->postJson("$url/trial", ['word_hits' => 1] + $trial)->assertJsonPath('trial.word_hits', 4)->assertJsonPath('trial.tries', 6);
+        $this->postJson("$url/trial", ['word_hits' => 4] + $trial)->assertUnprocessable();
+        $this->postJson("$url/steer", ['body' => 'Mine', 'tries' => 3, 'hits' => 2, 'vague_hits' => 0])->assertOk()->assertJsonPath('points', 0);
+        $this->assertSame(2, $this->term->uses()->sole()->outcome['hits']);
     }
 }

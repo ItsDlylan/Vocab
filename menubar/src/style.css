@@ -91,11 +91,8 @@ button.link { padding: 0; font-weight: 400; text-decoration: underline; text-und
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 kbd { font: inherit; font-size: 11px; font-weight: 400; opacity: 0.7; margin-left: 4px; }
 
-.choices { display: grid; gap: 8px; margin-top: 18px; }
-.choices button { display: flex; justify-content: space-between; align-items: center; text-align: left; }
 .recent { list-style: none; padding: 0; margin-top: 6px; }
 .recent li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
-.nudge { margin-top: 12px; font-size: 12px; color: var(--muted); }
 
 .settings { flex: 1; min-height: 0; overflow-y: auto; padding-top: 18px; }
 .settings label, .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 42px; }
@@ -129,7 +126,6 @@ kbd { font: inherit; font-size: 11px; font-weight: 400; opacity: 0.7; margin-lef
 .place { margin-bottom: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .answer h2 { margin-top: 18px; }
 .try { margin-top: 10px; padding: 10px 12px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; }
-button.find { flex: none; margin-top: 12px; text-align: left; font-size: 13px; background: var(--field); border: 1px solid var(--line); }
 .settings .row .link { font-size: 13px; }
 .field + .note { margin-top: 6px; }
 .entry > .answer > .place:first-child { margin-top: 10px; }
@@ -143,7 +139,6 @@ progress::-webkit-progress-value { background: var(--marker); border-radius: 3px
 @keyframes pop { from { transform: scale(0.6); } 60% { transform: scale(1.12); } }
 .effect { margin-top: 14px; padding-left: 12px; border-left: 3px solid var(--marker); }
 .effect .meta, .side .meta { margin: 0; font-size: 12px; }
-button.test { margin-top: 10px; text-align: left; }
 .side { margin-top: 14px; padding: 10px 12px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; }
 .score { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .score strong { font: 600 22px ui-serif, "New York", Georgia, serif; }
@@ -155,3 +150,34 @@ button.test { margin-top: 10px; text-align: left; }
 .entry > .verdict { margin: 12px 0 0; }
 .side + .note { margin-top: 12px; }
 @media (prefers-reduced-motion: reduce) { .earned, .pips .hit { animation: none; } }
+
+.typed, .write textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.write textarea { font-size: 14px; resize: none; }
+.typed { margin-top: 18px; }
+form.card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hinted { margin-top: 14px; font-weight: 500; }
+.verdict .earned { margin-left: 6px; }
+.write { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.write label { display: block; margin-top: 8px; font-weight: 500; }
+.recent button { flex: 1; min-width: 0; text-align: left; }
+.actions { display: grid; gap: 8px; margin-top: 18px; }
+.actions button { text-align: left; }
+.stat { margin-top: 6px; color: var(--muted); font-size: 13px; }
+.settings .row.bare { min-height: 32px; }
+h1.plain { font-family: inherit; line-height: inherit; letter-spacing: 0; margin-top: 0; }
+.typed:focus-visible, .write textarea:focus-visible { outline-offset: -2px; }
+.entry > .verdict + h1 { margin-top: 10px; }
+.settings label + p.note { margin-top: 2px; }

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Suggestion;
 use App\Models\Term;
+use App\Models\TermUse;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
@@ -16,12 +17,13 @@ class Suggestions
     /** After a term gets a suggestion, the daily check leaves it alone this long. */
     private const REST_DAYS = 14;
 
-    /** @return Collection<int, array<string, mixed>> The terms studied last, for the daily check to look for. */
+    /** @return Collection<int, array<string, mixed>> Terms recalled at least once, least used in real prompts first. */
     public function candidates(User $user): Collection
     {
-        return $user->terms()->active()->whereNotNull('reviewed_at')
+        return $user->terms()->active()->where('level', '>=', 1)
             ->whereDoesntHave('suggestions', fn ($q) => $q->where('created_at', '>', now()->subDays(self::REST_DAYS)))
-            ->latest('reviewed_at')->latest('id')
+            ->withCount(['uses as real_uses' => fn ($q) => $q->where('kind', TermUse::REAL)])
+            ->orderBy('real_uses')->latest('reviewed_at')->latest('id')
             ->limit(self::CANDIDATES)
             ->get()
             ->map(fn (Term $t) => $t->only(['id', 'term', 'definition', 'prompt']));

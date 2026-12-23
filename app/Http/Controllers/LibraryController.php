@@ -22,12 +22,13 @@ class LibraryController extends Controller
         return Inertia::render('library', [
             'terms' => $request->user()->terms()
                 ->where('status', '!=', Term::INBOX)
-                ->with(['uses' => fn ($q) => $q->latest()->latest('id'), 'suggestions' => fn ($q) => $q->latest('id')])
+                ->with(['uses' => fn ($q) => $q->latest()->latest('id'), 'suggestions' => fn ($q) => $q->latest('id'), 'trials'])
                 ->orderBy('key')
-                ->get(),
+                ->get()
+                ->map(fn (Term $t) => [...$t->makeHidden('trials')->toArray(), 'trial' => $t->trialSummary()]),
             'topic' => $request->string('topic')->toString() ?: null,
             'grok' => $grok->status($request->user()),
-            'learnedLevel' => config('vocab.learned_level'),
+            'learnedDays' => config('vocab.learned_days'),
         ]);
     }
 

@@ -6,25 +6,14 @@ import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
-import { type GrokStatus, type Suggestion, type Trial } from '@/lib/study';
+import { type GrokStatus, type Suggestion, type Word } from '@/lib/study';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
-interface Term {
-    id: number;
-    term: string;
-    topic: string | null;
-    category: string | null;
-    definition: string;
-    effect: string | null;
-    trial: Trial | null;
-    weak_prompt: string | null;
-    prompt: string;
-    source_title: string | null;
-    source_url: string | null;
+interface Term extends Omit<Word, 'situation'> {
     status: 'active' | 'skipped';
     level: number | null;
-    uses: { id: number; kind: 'practice' | 'real'; body: string | null; created_at: string }[];
+    uses: { id: number; kind: 'practice' | 'steer' | 'real'; body: string | null; created_at: string }[];
     suggestions: (Omit<Suggestion, 'term'> & { used_at: string | null })[];
 }
 
@@ -49,15 +38,15 @@ interface Props {
     /** The topic being browsed, or null for all of them. */
     topic: string | null;
     grok: GrokStatus;
-    learnedLevel: number;
+    learnedDays: number;
 }
 
-export default function Library({ terms, topic, grok, learnedLevel }: Props) {
+export default function Library({ terms, topic, grok, learnedDays }: Props) {
     const [search, setSearch] = useState('');
     const [stage, setStage] = useState<Stage | ''>('');
 
     const stageOf = (t: Term): Stage =>
-        t.status === 'skipped' ? 'Skipped' : t.level === null ? 'Not started' : t.level >= learnedLevel ? 'Learned' : 'Learning';
+        t.status === 'skipped' ? 'Skipped' : t.level === null ? 'Not started' : t.held_days >= learnedDays ? 'Learned' : 'Learning';
 
     const learnedIn = (group: Term[]) => group.filter((t) => stageOf(t) === 'Learned').length;
 
@@ -303,9 +292,6 @@ function Detail({ term }: { term: Term }) {
                 <CopyButton text={term.prompt} label="Copy prompt" />
                 {term.status === 'active' ? (
                     <>
-                        <Button variant="secondary" size="sm" onClick={() => router.post(`/terms/${term.id}/used`, {}, options)}>
-                            Used it today
-                        </Button>
                         <Button variant="ghost" size="sm" onClick={() => router.patch('/terms', { ids: [term.id], status: 'skipped' }, options)}>
                             Stop studying
                         </Button>

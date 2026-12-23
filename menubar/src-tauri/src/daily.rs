@@ -1,6 +1,6 @@
 //! Once a day, look for one place to use a word in the project picked last.
 
-use crate::{claude, list_projects, server, set_card, state};
+use crate::{claude, list_projects, server, set_study, state};
 use chrono::{DateTime, Local, Timelike};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
@@ -103,7 +103,7 @@ fn look(app: &AppHandle) -> Result<Outcome, String> {
         return Ok(Outcome { message: format!("Nothing in {} suits your current words today.", project.name), done: true });
     };
     let snapshot = server.suggest(term.id, "daily", &project.name, &fit)?;
-    set_card(app, server::card(&snapshot));
+    set_study(app, server::study(&snapshot));
     let _ = app.emit("suggestion", ());
 
     let title = format!("Use \"{}\" in {}", term.term, project.name);

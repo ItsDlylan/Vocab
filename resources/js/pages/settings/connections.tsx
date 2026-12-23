@@ -54,7 +54,10 @@ export default function Connections({ keys, newKey, mcpUrl, appUrl, webhookConne
                 </section>
 
                 <section className="space-y-4">
-                    <HeadingSmall title="Menu bar app" description="Shows the word of the moment on your Mac and lets you answer it there." />
+                    <HeadingSmall
+                        title="Menu bar app"
+                        description="Brings up words during the day, lets you answer them there, and tests them on your own Claude."
+                    />
                     {newKey?.kind === 'menubar' ? (
                         <NewKey
                             steps="Click Vocab in the menu bar and enter:"

@@ -18,13 +18,14 @@ export function Steering({ effect, trial }: { effect: string | null; trial: Tria
                         <b className="font-medium">{describeTrial(trial)}</b>{' '}
                         <span className="underline underline-offset-4">Compare the replies</span>
                     </summary>
-                    <div className="mt-3 grid gap-4 md:grid-cols-2">
-                        <Reply label="Vague prompt" hits={trial.weak_hits} tries={trial.tries} text={trial.weak_reply} />
-                        <Reply label="Precise prompt" hits={trial.strong_hits} tries={trial.tries} text={trial.strong_reply} />
+                    <div className="mt-3 space-y-4">
+                        <Reply label="Vague request" hits={trial.vague_hits} tries={trial.tries} text={trial.vague_reply} />
+                        <Reply label="With the word added" hits={trial.word_hits} tries={trial.tries} text={trial.word_reply} />
+                        <Reply label="With its meaning written out instead" hits={trial.plain_hits} tries={trial.tries} text={trial.plain_reply} />
                     </div>
                     <p className="text-muted-foreground mt-2">
-                        Tested on Claude {trial.model}, {trial.tries} tries each. These are the first replies. A second Claude counted them without
-                        knowing which prompt they came from.
+                        {trial.tries} replies each from Claude {trial.model}, which is a small sample. A second Claude counted them without knowing
+                        which request they came from. It judged what Claude wrote, not how the result would look.
                     </p>
                 </details>
             )}
@@ -38,7 +39,7 @@ function Reply({ label, hits, tries, text }: { label: string; hits: number; trie
             <p className="font-medium">
                 {label}: {hits} of {tries}
             </p>
-            <pre className="bg-card mt-1 max-h-64 overflow-auto rounded-md border p-3 text-xs whitespace-pre-wrap">{text}</pre>
+            <pre className="bg-card mt-1 max-h-48 overflow-auto rounded-md border p-3 text-xs whitespace-pre-wrap">{text}</pre>
         </div>
     );
 }

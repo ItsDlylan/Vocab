@@ -18,7 +18,7 @@ class AskGrokTest extends TestCase
 
     private const URL = 'https://grok.example/hook';
 
-    private const TERM = ['term' => 'Easing', 'definition' => 'd', 'prompt' => 'p'];
+    private const TERM = ['situations' => ['a', 'b'], 'term' => 'Easing', 'definition' => 'd', 'prompt' => 'p'];
 
     private User $user;
 

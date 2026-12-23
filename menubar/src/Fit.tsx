@@ -1,17 +1,15 @@
 import { useState } from "react";
-import { type Suggestion, splitAtTerm } from "../../resources/js/lib/study";
+import type { Suggestion } from "../../resources/js/lib/study";
+import { Example } from "./Example";
 
 /** Where a term helps in a project, and the prompt to send. */
 export function Fit({ term, place, why, prompt }: { term: string; place: string; why: string; prompt: string }) {
-  const [before, match, after] = splitAtTerm(prompt, term);
   return (
     <>
       <p className="place">{place}</p>
       <p>{why}</p>
       <p className="try">
-        {before}
-        {match && <mark>{match}</mark>}
-        {after}
+        <Example prompt={prompt} term={term} />
       </p>
     </>
   );
@@ -50,7 +48,7 @@ export function FitActions({ prompt, onUsed, onError }: ActionProps) {
           });
         }}
       >
-        {used ? "Saved to your streak" : "I used it"}
+        {used ? "Saved" : "I used it"}
       </button>
     </>
   );

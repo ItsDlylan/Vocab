@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
+import type { Word } from "../../resources/js/lib/study";
 import * as api from "./api";
 import { Fit, FitActions } from "./Fit";
 
 interface Props {
-  term: api.TermInfo;
+  term: Word;
   onClose: () => void;
   onUsed: (prompt: string) => Promise<void>;
 }

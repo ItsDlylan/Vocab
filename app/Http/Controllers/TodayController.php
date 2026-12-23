@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Term;
-use App\Models\TermUse;
+use App\Services\Progress;
 use App\Services\Study;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,23 +20,16 @@ class TodayController extends Controller
         return Inertia::render('today', $this->study->snapshot($request->user(), $request->boolean('extra')));
     }
 
-    public function review(Request $request, Term $term): RedirectResponse
+    public function progress(Request $request, Progress $progress): Response
     {
-        Gate::authorize('own', $term);
-        $data = $request->validate([
-            'knew' => ['required', 'boolean'],
-            'practice' => ['nullable', 'string', 'max:5000'],
-        ]);
-        $this->study->review($term, $data['knew'], $data['practice'] ?? null);
-
-        return to_route('today');
+        return Inertia::render('progress', $progress->for($request->user()));
     }
 
     public function markUsed(Request $request, Term $term): RedirectResponse
     {
         Gate::authorize('own', $term);
         $data = $request->validate(['body' => ['nullable', 'string', 'max:5000']]);
-        $this->study->logUse($term, TermUse::REAL, $data['body'] ?? null);
+        $this->study->reportUse($term, $data['body'] ?? null);
 
         return back();
     }

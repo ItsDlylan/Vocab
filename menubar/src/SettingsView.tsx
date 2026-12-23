@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import * as api from "./api";
+import { ClaudeCode } from "./ClaudeCode";
 import { Logins } from "./Logins";
 
 export function SettingsView({ onClose, onDisconnect }: { onClose: () => void; onDisconnect: () => void }) {
@@ -62,11 +63,11 @@ export function SettingsView({ onClose, onDisconnect }: { onClose: () => void; o
             </label>
             <p className="note">Reminders arrive between 9 am and 9 pm.</p>
             <label>
-              <span>Show the word in the menu bar</span>
+              <span>Show how many are due in the menu bar</span>
               <input
                 type="checkbox"
-                checked={settings.word_in_menu_bar}
-                onChange={(e) => change({ word_in_menu_bar: e.target.checked })}
+                checked={settings.due_in_menu_bar}
+                onChange={(e) => change({ due_in_menu_bar: e.target.checked })}
               />
             </label>
             <label>
@@ -78,7 +79,7 @@ export function SettingsView({ onClose, onDisconnect }: { onClose: () => void; o
               />
             </label>
             <h2>Daily check</h2>
-            <p className="note">Once a day, Claude looks for a place to use one of your current words.</p>
+            <p className="note">Once a day, Claude looks for a place to use a word you can recall but haven't used much.</p>
             <label>
               <span>Project</span>
               <select
@@ -106,6 +107,7 @@ export function SettingsView({ onClose, onDisconnect }: { onClose: () => void; o
                 )}
               </div>
             )}
+            {settings.server && <ClaudeCode onError={setError} />}
             <Logins onError={setError} />
             {settings.server && (
               <div className="row">

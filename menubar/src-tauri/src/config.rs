@@ -15,7 +15,9 @@ pub struct Config {
     pub key: String,
     /// Hours between reminders; 0 turns them off.
     pub reminder_hours: i64,
-    pub word_in_menu_bar: bool,
+    /// Show how many cards are due beside the icon.
+    #[serde(alias = "word_in_menu_bar")]
+    pub due_in_menu_bar: bool,
     /// Project folders added by hand; AgentCanvas workspaces are read from AgentCanvas.
     pub projects: Vec<String>,
     /// The project used last.
@@ -37,7 +39,7 @@ impl Default for Config {
             server: String::new(),
             key: String::new(),
             reminder_hours: 2,
-            word_in_menu_bar: true,
+            due_in_menu_bar: true,
             projects: Vec::new(),
             project: String::new(),
             daily: true,

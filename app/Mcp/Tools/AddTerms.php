@@ -20,6 +20,7 @@ class AddTerms extends Tool
             'terms' => ['required', 'array', 'min:1', 'max:50'],
             'request_id' => ['nullable', 'integer'],
             ...TermInbox::rules(),
+            'terms.*.situations' => ['required', 'array', 'size:2'],
         ]);
 
         $result = $inbox->add($request->user(), $data['terms'], $data['topic'], 'grok');
@@ -37,6 +38,9 @@ class AddTerms extends Tool
                 'term' => $schema->string()->description('The word or phrase, without formatting.')->required(),
                 'definition' => $schema->string()->description('One or two plain sentences.')->required(),
                 'effect' => $schema->string()->description('One sentence on what the term gets a model to do that the weak prompt does not. Name concrete behavior, such as "Existence checks and a second-run test, instead of a warning not to run it twice."'),
+                'situations' => $schema->array()->min(2)->max(2)->items($schema->string())->description('Two different real problems that the term solves, one or two sentences each, for the owner to name the term from. Never use the term, or a form of it, in them.')->required(),
+                'accept' => $schema->array()->max(10)->items($schema->string())->description('Other forms and true synonyms that should count as naming the term.'),
+                'also' => $schema->array()->max(10)->items($schema->string())->description('Different terms that could also fit those problems, so naming one gets a second try.'),
                 'prompt' => $schema->string()->description('An example prompt that uses the term.')->required(),
                 'weak_prompt' => $schema->string()->description('The vague way to ask for the same thing without knowing the term.'),
                 'category' => $schema->string()->description('A group within the topic, such as "Color".'),

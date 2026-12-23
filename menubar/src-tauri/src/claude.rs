@@ -23,6 +23,9 @@ pub struct Term {
     pub term: String,
     pub definition: String,
     pub prompt: String,
+    /// What it gets a model to do.
+    #[serde(default)]
+    pub effect: Option<String>,
     /// The vague way to ask for the same thing.
     #[serde(default)]
     pub weak_prompt: Option<String>,
@@ -380,6 +383,7 @@ mod tests {
             term: "Idempotent".into(),
             definition: "Running it twice has the same effect as running it once.".into(),
             prompt: "Make the script idempotent: a second run must change nothing.".into(),
+            effect: None,
             weak_prompt: None,
         };
         let project = std::env::var("VOCAB_PROJECT").unwrap();

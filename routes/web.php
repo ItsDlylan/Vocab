@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AnswerController;
 use App\Http\Controllers\LibraryController;
 use App\Http\Controllers\TodayController;
 use Illuminate\Support\Facades\Route;
@@ -8,7 +9,9 @@ Route::redirect('/', '/today')->name('home');
 
 Route::middleware('auth')->group(function () {
     Route::get('today', [TodayController::class, 'show'])->name('today');
-    Route::post('terms/{term}/review', [TodayController::class, 'review'])->name('terms.review');
+    Route::get('progress', [TodayController::class, 'progress'])->name('progress');
+    Route::post('terms/{term}/answer', [AnswerController::class, 'answer'])->name('terms.answer');
+    Route::post('terms/{term}/practice', [AnswerController::class, 'practice'])->name('terms.practice');
     Route::post('terms/{term}/used', [TodayController::class, 'markUsed'])->name('terms.used');
 
     Route::get('library', [LibraryController::class, 'index'])->name('library');

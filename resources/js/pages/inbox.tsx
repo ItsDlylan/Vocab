@@ -3,11 +3,11 @@ import InputError from '@/components/input-error';
 import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
-import { type Card, type GrokStatus } from '@/lib/study';
+import { type GrokStatus, type Word } from '@/lib/study';
 import { type SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 
-type Term = Pick<Card, 'id' | 'term' | 'topic' | 'category' | 'definition' | 'effect' | 'weak_prompt' | 'prompt'>;
+type Term = Pick<Word, 'id' | 'term' | 'topic' | 'category' | 'definition' | 'effect' | 'weak_prompt' | 'prompt'>;
 
 export default function Inbox({ terms, grok, topics: known }: { terms: Term[]; grok: GrokStatus; topics: string[] }) {
     const { status } = usePage<SharedData>().props;
