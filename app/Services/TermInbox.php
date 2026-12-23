@@ -34,12 +34,15 @@ class TermInbox
     public function add(User $user, array $items, ?string $topic, string $origin, string $status = Term::INBOX): array
     {
         $added = $duplicates = [];
+        // "website ui" joins "Website UI" instead of starting a second topic.
+        $topics = $user->terms()->whereNotNull('topic')->distinct()->pluck('topic')->keyBy(fn ($t) => Str::lower($t));
+        $file = fn (?string $name) => $name === null ? null : $topics[Str::lower(Str::squish($name))] ?? Str::squish($name);
 
         foreach ($items as $item) {
             $name = Str::squish($item['term']);
             $term = $user->terms()->firstOrCreate(['key' => Term::keyFor($name)], [
                 'term' => $name,
-                'topic' => $item['topic'] ?? $topic,
+                'topic' => $file($item['topic'] ?? $topic),
                 'category' => $item['category'] ?? null,
                 'definition' => $item['definition'],
                 'weak_prompt' => $item['weak_prompt'] ?? null,
@@ -59,6 +62,6 @@ class TermInbox
     {
         $items = json_decode(file_get_contents(database_path('data/starter.json')), true, flags: JSON_THROW_ON_ERROR);
 
-        $this->add($user, $items, 'Directing agents', 'starter', Term::ACTIVE);
+        $this->add($user, $items, null, 'starter', Term::ACTIVE);
     }
 }

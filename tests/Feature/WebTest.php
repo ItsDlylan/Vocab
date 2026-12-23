@@ -40,6 +40,31 @@ class WebTest extends TestCase
         $this->get('/library')->assertInertia(fn (Page $page) => $page->component('library')->has('terms', $user->terms()->count()));
     }
 
+    public function test_the_library_opens_a_topic(): void
+    {
+        $this->actingAs($this->user())->get('/library?topic=Website%20UI')
+            ->assertInertia(fn (Page $page) => $page->component('library')->where('topic', 'Website UI')->has('grok'));
+        $this->get('/library')->assertInertia(fn (Page $page) => $page->where('topic', null));
+    }
+
+    public function test_renaming_a_topic_to_another_merges_them_for_one_person_only(): void
+    {
+        [$user, $other] = [$this->user(), $this->user()];
+        $topics = fn (User $u) => $u->terms()->distinct()->orderBy('topic')->pluck('topic')->all();
+
+        $this->actingAs($user)->patch('/topics', ['from' => 'Game design', 'to' => 'Coding'])->assertRedirect('/library?topic=Coding');
+
+        $this->assertSame(['Coding', 'Directing agents', 'Website UI'], $topics($user));
+        $this->assertSame(['Coding', 'Directing agents', 'Game design', 'Website UI'], $topics($other));
+    }
+
+    public function test_a_topic_in_other_capitals_joins_the_existing_one(): void
+    {
+        $user = $this->user();
+        app(TermInbox::class)->add($user, [['term' => 'Skeleton screen', 'definition' => 'd', 'prompt' => 'p']], ' website  ui', 'grok');
+        $this->assertSame('Website UI', $user->terms()->where('key', 'skeleton screen')->sole()->topic);
+    }
+
     public function test_a_pasted_list_goes_through_the_inbox(): void
     {
         $user = $this->user();

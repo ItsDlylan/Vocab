@@ -31,7 +31,7 @@ class AddTerms extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'topic' => $schema->string()->description('What the list is about, such as "Video editing".')->required(),
+            'topic' => $schema->string()->description('The kind of work the words are for, such as "3D texturing", "Website UI" or "Game UI". The owner browses by topic, so reuse a name from get-progress when one fits, and keep different kinds of work apart.')->required(),
             'request_id' => $schema->integer()->description('Required when this list answers a webhook request: the request_id it came with. Leave it out for your own daily lists.'),
             'terms' => $schema->array()->min(1)->max(50)->required()->items($schema->object([
                 'term' => $schema->string()->description('The word or phrase, without formatting.')->required(),

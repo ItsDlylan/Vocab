@@ -17,7 +17,7 @@ use Inertia\Response;
 
 class LibraryController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, GrokBot $grok): Response
     {
         return Inertia::render('library', [
             'terms' => $request->user()->terms()
@@ -25,6 +25,8 @@ class LibraryController extends Controller
                 ->with(['uses' => fn ($q) => $q->latest()->latest('id'), 'suggestions' => fn ($q) => $q->latest('id')])
                 ->orderBy('key')
                 ->get(),
+            'topic' => $request->string('topic')->toString() ?: null,
+            'grok' => $grok->status($request->user()),
             'learnedLevel' => config('vocab.learned_level'),
         ]);
     }
@@ -49,6 +51,18 @@ class LibraryController extends Controller
         $request->user()->terms()->whereKey($data['ids'])->update(['status' => $data['status']]);
 
         return back();
+    }
+
+    /** Rename a topic. Using the name of another one merges the two. */
+    public function renameTopic(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'from' => ['nullable', 'string', 'max:120'],
+            'to' => ['required', 'string', 'max:120'],
+        ]);
+        $request->user()->terms()->where('topic', $data['from'] ?? null)->update(['topic' => $data['to']]);
+
+        return to_route('library', ['topic' => $data['to']]);
     }
 
     public function import(Request $request, ListParser $parser, TermInbox $inbox): RedirectResponse

@@ -12,6 +12,7 @@ Route::middleware('auth')->group(function () {
     Route::post('terms/{term}/used', [TodayController::class, 'markUsed'])->name('terms.used');
 
     Route::get('library', [LibraryController::class, 'index'])->name('library');
+    Route::patch('topics', [LibraryController::class, 'renameTopic'])->name('topics.rename');
     Route::get('inbox', [LibraryController::class, 'inbox'])->name('inbox');
     Route::post('inbox', [LibraryController::class, 'import'])->name('inbox.import');
     Route::post('inbox/ask', [LibraryController::class, 'ask'])->name('inbox.ask');

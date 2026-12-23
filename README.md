@@ -13,6 +13,10 @@ Learn precise words for prompting AI agents, a few a day, and use them in real p
 3. Every other review shows you the meaning and asks you to name the term.
 4. The streak counts days on which you used a word in a real prompt, not days on which you opened the app.
 
+## Find a word for what you're doing
+
+The Library opens on your topics, such as Website UI or Coding. Open one to see its words grouped by category, or search across all of them. If a topic has no words yet, search for it and ask Grok for some. Rename a topic to the name of another to merge the two.
+
 ## Run it locally
 
 Needs PHP 8.2 or later, Composer and Node 20.19 or later.

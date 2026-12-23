@@ -95,6 +95,6 @@ class ConnectionsTest extends TestCase
     {
         VocabServer::actingAs($this->user)->tool(LogUse::class, ['term' => 'idempotent'])->assertOk()->assertSee('"streak_days":1');
         VocabServer::actingAs($this->user)->tool(LogUse::class, ['term' => 'nonsense'])->assertHasErrors();
-        VocabServer::actingAs($this->user)->tool(GetProgress::class)->assertOk()->assertSee(['"streak_days":1', 'Tracer bullet']);
+        VocabServer::actingAs($this->user)->tool(GetProgress::class)->assertOk()->assertSee(['"streak_days":1', 'Tracer bullet', '"topics":["Coding","Directing agents"']);
     }
 }
