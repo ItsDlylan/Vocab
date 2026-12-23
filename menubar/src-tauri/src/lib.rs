@@ -157,9 +157,16 @@ async fn snapshot(app: AppHandle, extra: bool) -> Result<Value, String> {
 }
 
 #[tauri::command]
-async fn answer(app: AppHandle, id: i64, answer: String, hinted: bool) -> Result<Value, String> {
-    let result = call(&app, move |s| s.answer(id, &answer, hinted)).await?;
+async fn answer(app: AppHandle, id: i64, answer: String, hints: u8) -> Result<Value, String> {
+    let result = call(&app, move |s| s.answer(id, &answer, hints)).await?;
     // You are clearly here already, so push the next reminder back.
+    mark_reminded(&app)?;
+    Ok(result)
+}
+
+#[tauri::command]
+async fn learn(app: AppHandle, id: i64) -> Result<Value, String> {
+    let result = call(&app, move |s| s.learn(id)).await?;
     mark_reminded(&app)?;
     Ok(result)
 }
@@ -577,7 +584,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            snapshot, answer, practice, steer, claude_connected, set_claude_connected, mark_used, ask_grok, connect, disconnect, get_settings, save_settings, open_web, hide_panel,
+            snapshot, answer, learn, practice, steer, claude_connected, set_claude_connected, mark_used, ask_grok, connect, disconnect, get_settings, save_settings, open_web, hide_panel,
             quit, list_projects, add_project, find_use, cancel_find, list_logins, add_login, remove_login, check_now, test_word
         ])
         .setup(|app| {

@@ -40,7 +40,7 @@ async fn only_studied_words_are_candidates_and_a_found_one_rests(app: Applicatio
     candidates().await.assert_ok().assert_json_count_at("candidates", 0);
 
     update!(term { due_at: laravel::now() }).await?;
-    study::answer(&term, Some("idempotent"), false).await?;
+    study::answer(&term, Some("idempotent"), false, None).await?;
     candidates()
         .await
         .assert_json_count_at("candidates", 1)

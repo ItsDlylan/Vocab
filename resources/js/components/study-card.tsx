@@ -1,17 +1,31 @@
+import { Lesson } from '@/components/lesson';
 import { Picture } from '@/components/picture';
+import { Recall } from '@/components/recall';
 import { Steering } from '@/components/steering';
 import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { post } from '@/lib/post';
-import { type Answered, type Card, type Hint, cueTitle, hintText, pictureUrl, verdict } from '@/lib/study';
+import { type Answered, type Card, type Hint, type Wrong, cueTitle, hintLines, hintText, nextHint, pictureUrl, verdict } from '@/lib/study';
 import { cn } from '@/lib/utils';
 import { type FormEvent, useState } from 'react';
 
-/** Name the word from a problem, write a prompt with it, then see the example. */
-export function StudyCard({ card, onNext }: { card: Card; onNext: () => void }) {
+interface Props {
+    card: Card;
+    onNext: () => void;
+}
+
+export function StudyCard({ card, onNext }: Props) {
+    return card.lesson ? <Lesson card={card} word={card.lesson} onNext={onNext} /> : <Question card={card} onNext={onNext} />;
+}
+
+/** Name the word from a problem, with hints if needed. Then write a prompt with it, or type it from memory after a miss. */
+function Question({ card, onNext }: Props) {
     const [text, setText] = useState('');
     const [hint, setHint] = useState<Hint | null>(null);
+    const [shown, setShown] = useState(0);
+    const [wrong, setWrong] = useState(false);
+    const [recalling, setRecalling] = useState(false);
     const [answered, setAnswered] = useState<Answered | null>(null);
     const [mine, setMine] = useState('');
     const [compared, setCompared] = useState(false);
@@ -27,12 +41,20 @@ export function StudyCard({ card, onNext }: { card: Card; onNext: () => void }) 
 
     const answer = (said: string) =>
         send(async () => {
-            const result = await post<Answered | Hint>(`/terms/${card.id}/answer`, { answer: said, hinted: hint !== null });
+            const result = await post<Answered | Hint | Wrong>(`/terms/${card.id}/answer`, { answer: said, hinted: shown > 0, hints: shown });
             if (result.result === 'alternative') {
                 setHint(result);
+                setWrong(false);
+                setShown(2);
+                setText('');
+            } else if (result.result === 'wrong') {
+                setWrong(true);
+                setShown(nextHint(card, shown) ?? 2);
                 setText('');
             } else setAnswered(result);
         });
+
+    const more = nextHint(card, shown);
 
     const compare = (e: FormEvent) => {
         e.preventDefault();
@@ -60,14 +82,13 @@ export function StudyCard({ card, onNext }: { card: Card; onNext: () => void }) 
                     <label htmlFor="answer">{cueTitle(card)}</label>
                 </h1>
                 <p className="mt-4 font-serif text-3xl leading-snug font-semibold text-balance">{card.cue.text}</p>
-                {hint && (
-                    <p role="status" className="mt-6 font-medium">
-                        {hintText(hint)}
-                    </p>
-                )}
+                <div role="status" className="space-y-2 font-medium not-empty:mt-6">
+                    {wrong && <p>That isn't it. Here is a hint.</p>}
+                    {hint ? <p>{hintText(hint)}</p> : hintLines(card, shown).map((line) => <p key={line}>{line}</p>)}
+                </div>
                 <Input
                     id="answer"
-                    key={hint ? 'hinted' : 'first'}
+                    key={shown}
                     autoFocus
                     autoComplete="off"
                     autoCapitalize="off"
@@ -81,9 +102,23 @@ export function StudyCard({ card, onNext }: { card: Card; onNext: () => void }) 
                 {problem}
                 <div className="mt-4 flex flex-wrap gap-2">
                     <Button disabled={busy || !text.trim()}>Check</Button>
-                    <Button type="button" variant="secondary" disabled={busy} onClick={() => answer('')}>
-                        {card.is_new ? 'Show me' : "I don't remember"}
-                    </Button>
+                    {more ? (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => {
+                                setWrong(false);
+                                setShown(more);
+                            }}
+                        >
+                            Give me a hint
+                        </Button>
+                    ) : (
+                        <Button type="button" variant="secondary" disabled={busy} onClick={() => answer('')}>
+                            Show me the word
+                        </Button>
+                    )}
                 </div>
             </form>
         );
@@ -91,6 +126,9 @@ export function StudyCard({ card, onNext }: { card: Card; onNext: () => void }) 
 
     const { term, earned, mixed_up } = answered;
     const writing = answered.write && !compared;
+    const missed = answered.result === 'miss';
+
+    if (recalling) return <Recall cue={card.cue.text} term={term.term} busy={busy} onDone={onNext} onLook={() => setRecalling(false)} />;
 
     return (
         <>
@@ -172,8 +210,8 @@ export function StudyCard({ card, onNext }: { card: Card; onNext: () => void }) 
                             </a>
                         </p>
                     )}
-                    <Button autoFocus className="mt-8" onClick={onNext}>
-                        Next
+                    <Button autoFocus className="mt-8" onClick={missed ? () => setRecalling(true) : onNext}>
+                        {missed ? 'Hide it and type it' : 'Next'}
                     </Button>
                 </>
             )}

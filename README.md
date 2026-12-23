@@ -210,13 +210,17 @@ claude mcp add --transport http vocab https://your-app/mcp --header "Authorizati
 
 ## How studying works
 
-1. New words arrive in the **Inbox**. The ones you approve join your rotation, up to 10 new words a day. New words wait while you have about 30 cards a day to answer.
-2. A card shows a problem, and you type the word you would ask for. It is never multiple choice. Small spelling slips and other forms of the word count. A different word that also fits gets a hint and a second try.
-3. After a right answer, you can write your own prompt with the word before you see the example. This is offered 3 times a day.
-4. A word you recall waits longer before it returns: 1, 3, 7, 14, 30, 60, then 120 days. A word you miss returns in 10 minutes. Recall it then and it returns the next day, then one step below where you lost it. Miss it again and it waits a day, so new words get their turn.
-5. A word counts as **learned** once you recall it without a hint after 14 days or more. The first of those tests uses a problem you haven't seen with that word. Missing it later undoes that.
+1. New words arrive in the **Inbox**. The ones you approve join your rotation. You learn 3 at a time, and another joins when you recall one of them on a later day. A word that hasn't stuck after 3 days stops holding up the rest. New words also wait while you have about 30 cards a day to answer.
+2. A new word opens with its meaning, a picture if it has one, and a prompt before and after. Then the word is hidden and you type it from memory, and use it in a line about your own project.
+3. After that, a card shows a problem, and you type the word you would ask for, alone or in a sentence. It is never multiple choice. Small spelling slips and other forms of the word count. The question stays the same until you have recalled the word on two different days.
+4. If you're stuck or wrong, you get the meaning, then the first letter and the number of words, then the answer. A different word that also fits gets the first letter. After a miss, you type the word from memory before you move on.
+5. After a right answer, you can write your own prompt with the word before you see the example. This is offered 3 times a day.
+6. A word you recall waits longer before it returns: 1, 3, 7, 14, 30, 60, then 120 days. A new or missed word returns after two other cards, or in 10 minutes. Recall it then and it returns the next day, then one step below where you lost it. Miss it again, or need a hint, and it waits a day.
+7. A word counts as **learned** once you recall it without a hint after 14 days or more. The first of those tests uses a problem you haven't seen with that word. Missing it later undoes that.
 
-Words you can see, such as "Trim sheet" or "Skeleton screen", come with a drawing. It appears after you answer, never with the question, because it would give the word away. The Library shows all the drawings, so you can flip through a topic by eye.
+To learn more or fewer words at a time, set `VOCAB_LEARNING`.
+
+Words you can see, such as "Trim sheet" or "Skeleton screen", come with a drawing. It appears in the lesson and after you answer, never with the question, because it would give the word away. The Library shows all the drawings, so you can flip through a topic by eye.
 
 **Progress** in the web app shows how often you recall words after each gap, which ones you miss, and which turn up in your real prompts.
 

@@ -19,6 +19,7 @@ pub fn routes(route: &mut Router) {
             route.post("/uses", menubar::detected);
             route.get("/candidates", menubar::candidates);
             route.post("/terms/{term}/answer", answers::answer);
+            route.post("/terms/{term}/learn", answers::learn);
             route.post("/terms/{term}/practice", answers::practice);
             route.post("/terms/{term}/steer", menubar::steered);
             route.post("/terms/{term}/used", menubar::mark_used);

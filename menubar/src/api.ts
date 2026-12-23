@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Answered, Hint, Snapshot, Trial, Word } from "../../resources/js/lib/study";
+import type { Answered, Hint, Snapshot, Trial, Word, Wrong } from "../../resources/js/lib/study";
 
 export interface Settings {
   /** Hours between reminders; 0 turns them off. */
@@ -59,8 +59,10 @@ export const removeLogin = (folder: string) => invoke<Logins>("remove_login", { 
 export const checkNow = () => invoke<string>("check_now");
 
 export const getSnapshot = (extra = false) => invoke<Snapshot>("snapshot", { extra });
-/** An empty answer means "show me". */
-export const answer = (id: number, answer: string, hinted: boolean) => invoke<Answered | Hint>("answer", { id, answer, hinted });
+/** An empty answer means "show me". `hints` counts the hints shown. */
+export const answer = (id: number, answer: string, hints: number) => invoke<Answered | Hint | Wrong>("answer", { id, answer, hints });
+/** Start a new word once its lesson is done. */
+export const learn = (id: number) => invoke<void>("learn", { id });
 export const practice = (id: number, body: string) => invoke<void>("practice", { id, body });
 export const claudeConnected = () => invoke<boolean>("claude_connected");
 export const setClaudeConnected = (on: boolean) => invoke<void>("set_claude_connected", { on });
