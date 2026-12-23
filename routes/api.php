@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\StudyController;
+use App\Http\Controllers\Api\SuggestionController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth:sanctum', 'ability:menubar', 'throttle:api'])->group(function () {
@@ -8,4 +9,6 @@ Route::middleware(['auth:sanctum', 'ability:menubar', 'throttle:api'])->group(fu
     Route::post('ask', [StudyController::class, 'ask']);
     Route::post('terms/{term}/review', [StudyController::class, 'review']);
     Route::post('terms/{term}/used', [StudyController::class, 'markUsed']);
+    Route::get('candidates', [SuggestionController::class, 'candidates']);
+    Route::post('terms/{term}/suggestions', [SuggestionController::class, 'store']);
 });

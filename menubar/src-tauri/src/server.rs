@@ -1,5 +1,6 @@
 //! Requests to the Laravel app.
 
+use crate::claude::{GoodFit, Term};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -58,7 +59,24 @@ impl Server {
         self.send("POST", "ask", Some(json!({ "topic": topic, "count": count })))
     }
 
+    /// The words worth looking for in a project today.
+    pub fn candidates(&self) -> Result<Vec<Term>, String> {
+        let answer = self.fetch("GET", "candidates", None, "candidates")?;
+        Vec::deserialize(&answer["candidates"]).map_err(|e| format!("Vocab sent words this app can't read: {e}"))
+    }
+
+    /// Keep a place Claude found. `origin` is "daily" or "asked".
+    pub fn suggest(&self, id: i64, origin: &str, project: &str, fit: &GoodFit) -> Result<Value, String> {
+        let body = json!({ "origin": origin, "project": project, "place": fit.place, "why": fit.why, "prompt": fit.prompt });
+        self.send("POST", &format!("terms/{id}/suggestions"), Some(body))
+    }
+
+    /// Every study request answers with a snapshot.
     fn send(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+        self.fetch(method, path, body, "streak")
+    }
+
+    fn fetch(&self, method: &str, path: &str, body: Option<Value>, expect: &str) -> Result<Value, String> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(15)))
             .max_redirects(0)
@@ -91,8 +109,8 @@ impl Server {
             .body_mut()
             .read_json()
             .map_err(|_| "No Vocab app was found at this address.".to_string())?;
-        // Any website can answer with JSON; make sure this is a snapshot.
-        value.get("streak").is_some().then_some(value).ok_or("No Vocab app was found at this address.".into())
+        // Any website can answer with JSON; make sure this is ours.
+        value.get(expect).is_some().then_some(value).ok_or("No Vocab app was found at this address.".into())
     }
 }
 
@@ -124,6 +142,9 @@ mod tests {
         assert_ne!(next["card"]["id"], id);
         assert_eq!(server.mark_used(id, Some("A real prompt")).unwrap()["recent"][0]["used_today"], true);
         assert!(card(&next).is_some());
+        assert_eq!(server.candidates().unwrap()[0].id, id);
+        let fit = GoodFit { place: "a.rs".into(), why: "w".into(), prompt: "p".into() };
+        assert_eq!(server.suggest(id, "daily", "Shop", &fit).unwrap()["suggestion"]["project"], "Shop");
         assert_eq!(server.ask_grok("", 5).unwrap_err(), "Connect the Grok webhook in Settings first.");
 
         let wrong = Server::new(&env("VOCAB_URL"), "wrong").unwrap();

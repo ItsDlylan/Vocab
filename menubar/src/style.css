@@ -97,9 +97,9 @@ kbd { font: inherit; font-size: 11px; font-weight: 400; opacity: 0.7; margin-lef
 .recent li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
 .nudge { margin-top: 12px; font-size: 12px; color: var(--muted); }
 
-.settings { flex: 1; padding-top: 18px; }
+.settings { flex: 1; min-height: 0; overflow-y: auto; padding-top: 18px; }
 .settings label, .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 42px; }
-.settings select { font: inherit; }
+.settings select { font: inherit; min-width: 0; max-width: 190px; }
 .settings p.note { margin: -4px 0 8px; }
 .row .note { min-width: 0; overflow-wrap: anywhere; }
 
@@ -129,3 +129,8 @@ kbd { font: inherit; font-size: 11px; font-weight: 400; opacity: 0.7; margin-lef
 .place { margin-bottom: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .answer h2 { margin-top: 18px; }
 .try { margin-top: 10px; padding: 10px 12px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; }
+button.find { flex: none; margin-top: 12px; text-align: left; font-size: 13px; background: var(--field); border: 1px solid var(--line); }
+.settings .row .link { font-size: 13px; }
+.field + .note { margin-top: 6px; }
+.entry > .answer > .place:first-child { margin-top: 10px; }
+.settings h2 + .note { margin-top: 2px; }

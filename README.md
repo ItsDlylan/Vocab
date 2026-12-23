@@ -70,7 +70,18 @@ On a card in the menu bar app, choose **Use it in a project** and pick a folder.
 - It runs `claude -p` on your own Claude login, not an API key. If it isn't signed in, run `claude` in a terminal and use `/login`.
 - It can only read files inside that folder. It can't run commands or change anything, and `.env` files are off limits.
 - Your AgentCanvas workspaces are listed automatically. Add other folders with **Add a folder**.
+- What it finds is saved in your library with the project, file, reason and prompt. That text goes to your Vocab server; the files themselves don't.
 - **I used it** saves the prompt to your library and counts toward your streak.
+
+#### Daily check
+
+Once a day, between 9 am and 9 pm, the app picks up to 8 words you studied recently and has Claude look for one good place to use any of them. It checks the project you picked last. A find shows as a notification, in the menu bar panel and on the Today page. If nothing fits, it stays quiet. After a word gets a find, the check leaves it alone for 14 days.
+
+Change the project, turn it off or run it right away under **Daily check** in the app's settings.
+
+#### Claude logins
+
+Projects use your default login, `~/.claude`. To use another one, such as `~/.claude-work`, open the app's settings and choose the folder that holds those projects under **Claude logins**. Projects you add to that folder later use it too.
 
 To check it against your real login:
 
@@ -78,6 +89,8 @@ To check it against your real login:
 cd menubar/src-tauri
 VOCAB_PROJECT=/path/to/a/project cargo test real_claude -- --ignored --nocapture
 ```
+
+Set `VOCAB_LOGIN=/path/to/login` to try another login, and `VOCAB_ANY=1` to try the daily question.
 
 ## Tests
 

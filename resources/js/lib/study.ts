@@ -25,6 +25,19 @@ export interface Snapshot {
     next_due: string | null;
     recent: { id: number; term: string; used_today: boolean }[];
     grok: GrokStatus;
+    /** Today's find from the menu bar app's daily check, until it is used. */
+    suggestion: Suggestion | null;
+}
+
+/** A place in a project where Claude found a use for a term. */
+export interface Suggestion {
+    id: number;
+    term_id: number;
+    term: string;
+    project: string;
+    place: string;
+    why: string;
+    prompt: string;
 }
 
 export interface GrokStatus {

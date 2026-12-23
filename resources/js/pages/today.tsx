@@ -1,13 +1,14 @@
+import { CopyButton } from '@/components/copy-button';
 import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
-import { type Card, type Snapshot, days, describeRequest, fromNow } from '@/lib/study';
+import { type Card, type Snapshot, type Suggestion, days, describeRequest, fromNow } from '@/lib/study';
 import { cn } from '@/lib/utils';
 import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 export default function Today(snapshot: Snapshot) {
-    const { card, learned, total, streak, recent, inbox, next_due, started, grok } = snapshot;
+    const { card, learned, total, streak, recent, inbox, next_due, started, grok, suggestion } = snapshot;
 
     return (
         <AppLayout>
@@ -30,6 +31,7 @@ export default function Today(snapshot: Snapshot) {
                             )}
                         </>
                     )}
+                    {suggestion && <ProjectUse suggestion={suggestion} />}
                 </main>
 
                 <aside className="space-y-8 text-sm">
@@ -90,6 +92,32 @@ export default function Today(snapshot: Snapshot) {
                 </aside>
             </div>
         </AppLayout>
+    );
+}
+
+function ProjectUse({ suggestion }: { suggestion: Suggestion }) {
+    const { term_id, term, project, place, why, prompt } = suggestion;
+
+    return (
+        <section className="mt-14 border-t pt-6">
+            <h2 className="text-lg font-medium">
+                Use "{term}" in {project}
+            </h2>
+            <p className="text-muted-foreground mt-1 text-sm break-words">{place}</p>
+            <p className="mt-3">{why}</p>
+            <p className="bg-card mt-3 rounded-md border px-3 py-2">
+                <TermPrompt prompt={prompt} term={term} />
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+                <CopyButton text={prompt} label="Copy prompt" />
+                <Button
+                    size="sm"
+                    onClick={() => router.post(`/terms/${term_id}/used`, { body: prompt }, { preserveScroll: true, preserveState: true })}
+                >
+                    I used it
+                </Button>
+            </div>
+        </section>
     );
 }
 

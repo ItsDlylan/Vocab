@@ -45,6 +45,11 @@ class Term extends Model
         return $this->hasMany(TermUse::class);
     }
 
+    public function suggestions(): HasMany
+    {
+        return $this->hasMany(Suggestion::class);
+    }
+
     public function scopeActive(Builder $query): void
     {
         $query->where('status', self::ACTIVE);

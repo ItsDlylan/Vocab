@@ -8,10 +8,20 @@ export interface Settings {
   launch_at_login: boolean;
   /** Empty until connected. */
   server: string;
+  /** Look for a place to use a word in `project` every day. */
+  daily: boolean;
+  /** Path; empty until one is picked. */
+  project: string;
+  last_check: string;
+}
+
+export interface Logins {
+  rules: { folder: string; claude: string }[];
+  available: string[];
 }
 
 export interface Projects {
-  all: { name: string; path: string }[];
+  all: { name: string; path: string; login: string | null }[];
   last: string;
 }
 
@@ -20,6 +30,8 @@ export interface Advice {
   /** Null when nothing in the project suits the term. */
   good_fit: { where: string; why: string; prompt: string } | null;
   poor_fit: { where: string; why: string };
+  /** Why it couldn't be kept in the library, if so. */
+  unsaved: string | null;
 }
 
 export type TermInfo = Pick<Card, "id" | "term" | "definition" | "prompt">;
@@ -28,6 +40,11 @@ export const listProjects = () => invoke<Projects>("list_projects");
 export const addProject = () => invoke<Projects>("add_project");
 export const findUse = (project: string, term: TermInfo) => invoke<Advice>("find_use", { project, term });
 export const cancelFind = () => invoke<void>("cancel_find");
+
+export const listLogins = () => invoke<Logins>("list_logins");
+export const addLogin = (claude: string) => invoke<Logins>("add_login", { claude });
+export const removeLogin = (folder: string) => invoke<Logins>("remove_login", { folder });
+export const checkNow = () => invoke<string>("check_now");
 
 export const getSnapshot = (extra = false) => invoke<Snapshot>("snapshot", { extra });
 export const review = (id: number, knew: boolean) => invoke<Snapshot>("review", { id, knew });

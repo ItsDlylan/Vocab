@@ -11,7 +11,7 @@ use Illuminate\Support\Collection;
 /** Picks what to study, records answers and counts progress. */
 class Study
 {
-    public function __construct(private GrokBot $grok) {}
+    public function __construct(private GrokBot $grok, private Suggestions $suggestions) {}
 
     /**
      * Everything a study screen needs.
@@ -33,6 +33,7 @@ class Study
             'next_due' => $active()->whereNotNull('level')->orderBy('due_at')->first()?->due_at?->toIso8601String(),
             'recent' => $this->recent($user),
             'grok' => $this->grok->status($user),
+            'suggestion' => $this->suggestions->current($user),
         ];
     }
 
@@ -66,6 +67,11 @@ class Study
 
     public function logUse(Term $term, string $kind, ?string $body = null): TermUse
     {
+        // Sending a suggested prompt settles that suggestion.
+        if ($kind === TermUse::REAL && filled($body)) {
+            $term->suggestions()->whereNull('used_at')->where('prompt', $body)->update(['used_at' => now()]);
+        }
+
         return $term->uses()->create(['kind' => $kind, 'body' => $body]);
     }
 

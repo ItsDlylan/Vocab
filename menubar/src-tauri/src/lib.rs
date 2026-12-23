@@ -1,5 +1,7 @@
 mod claude;
 mod config;
+mod daily;
+mod logins;
 mod projects;
 mod server;
 
@@ -8,6 +10,7 @@ use config::Config;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use server::{Card, Server};
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem};
@@ -30,6 +33,8 @@ struct AppState {
     panel: Mutex<PanelState>,
     /// The Claude run in progress, if any.
     claude: Mutex<Option<claude::Cancel>>,
+    /// Held while the daily check runs.
+    checking: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -52,6 +57,27 @@ struct Settings {
     word_in_menu_bar: bool,
     launch_at_login: bool,
     server: String,
+    daily: bool,
+    /// Path of the project to check daily; empty if none is picked.
+    project: String,
+    /// What the last daily check said.
+    #[serde(skip_deserializing)]
+    last_check: String,
+}
+
+#[derive(Serialize)]
+struct Logins {
+    rules: Vec<logins::Rule>,
+    /// Extra logins found on this Mac.
+    available: Vec<PathBuf>,
+}
+
+/// Advice, plus why it couldn't be kept in the library, if so.
+#[derive(Serialize)]
+struct Found {
+    #[serde(flatten)]
+    advice: claude::Advice,
+    unsaved: Option<String>,
 }
 
 fn state(app: &AppHandle) -> tauri::State<'_, AppState> {
@@ -159,16 +185,24 @@ fn get_settings(app: AppHandle) -> Settings {
         word_in_menu_bar: config.word_in_menu_bar,
         launch_at_login: app.autolaunch().is_enabled().unwrap_or(false),
         server: config.server,
+        daily: config.daily,
+        project: config.project,
+        last_check: config.check.result,
     }
 }
 
 #[tauri::command]
 fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
+    let known = list_projects(app.clone()).all.iter().any(|p| p.path == settings.project);
     {
         let state = state(&app);
         let mut config = state.config.lock().unwrap();
         config.reminder_hours = settings.reminder_hours;
         config.word_in_menu_bar = settings.word_in_menu_bar;
+        config.daily = settings.daily;
+        if known {
+            config.project = settings.project;
+        }
         config.save()?;
     }
     refresh_title(&app);
@@ -189,7 +223,11 @@ fn open_web(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn list_projects(app: AppHandle) -> Projects {
     let config = state(&app).config.lock().unwrap().clone();
-    let all = projects::list(&config.projects, app.path().config_dir().ok().as_deref());
+    let mut all = projects::list(&config.projects, app.path().config_dir().ok().as_deref());
+    for project in &mut all {
+        let login = config.login_for(&project.path);
+        project.login = login.map(|l| l.file_name().unwrap_or(l.as_os_str()).to_string_lossy().into_owned());
+    }
     let last = if all.iter().any(|p| p.path == config.project) { config.project } else { String::new() };
     Projects { all, last }
 }
@@ -197,11 +235,7 @@ fn list_projects(app: AppHandle) -> Projects {
 /// Let the owner pick a folder. The panel hides while the picker has focus, so bring it back after.
 #[tauri::command]
 async fn add_project(app: AppHandle, window: WebviewWindow) -> Result<Projects, String> {
-    let picker = app.dialog().file().set_title("Choose a project folder");
-    let picked = tauri::async_runtime::spawn_blocking(move || picker.blocking_pick_folder())
-        .await
-        .map_err(|e| e.to_string())?;
-    if let Some(path) = picked.and_then(|p| p.into_path().ok()) {
+    if let Some(path) = pick_folder(&app, &window, "Choose a project folder").await? {
         let path = path.to_string_lossy().into_owned();
         let state = state(&app);
         let mut config = state.config.lock().unwrap();
@@ -211,18 +245,68 @@ async fn add_project(app: AppHandle, window: WebviewWindow) -> Result<Projects, 
         config.project = path;
         config.save()?;
     }
+    Ok(list_projects(app))
+}
+
+async fn pick_folder(app: &AppHandle, window: &WebviewWindow, title: &str) -> Result<Option<PathBuf>, String> {
+    let picker = app.dialog().file().set_title(title);
+    let picked = tauri::async_runtime::spawn_blocking(move || picker.blocking_pick_folder())
+        .await
+        .map_err(|e| e.to_string())?;
     let _ = window.show();
     let _ = window.set_focus();
-    Ok(list_projects(app))
+    Ok(picked.and_then(|p| p.into_path().ok()))
+}
+
+#[tauri::command]
+fn list_logins(app: AppHandle) -> Logins {
+    let rules = state(&app).config.lock().unwrap().logins.clone();
+    let available = app.path().home_dir().map(|home| logins::available(&home)).unwrap_or_default();
+    Logins { rules, available }
+}
+
+/// Let the owner pick a folder whose projects should use this login.
+#[tauri::command]
+async fn add_login(app: AppHandle, window: WebviewWindow, claude: PathBuf) -> Result<Logins, String> {
+    if !list_logins(app.clone()).available.contains(&claude) {
+        return Err("That Claude login isn't on this Mac any more.".into());
+    }
+    if let Some(folder) = pick_folder(&app, &window, "Choose the folder that holds these projects").await? {
+        let state = state(&app);
+        let mut config = state.config.lock().unwrap();
+        config.logins.retain(|r| r.folder != folder);
+        config.logins.push(logins::Rule { folder, claude });
+        config.save()?;
+    }
+    Ok(list_logins(app))
+}
+
+#[tauri::command]
+fn remove_login(app: AppHandle, folder: PathBuf) -> Result<Logins, String> {
+    {
+        let state = state(&app);
+        let mut config = state.config.lock().unwrap();
+        config.logins.retain(|r| r.folder != folder);
+        config.save()?;
+    }
+    Ok(list_logins(app))
+}
+
+/// Run the daily check without waiting for its time.
+#[tauri::command]
+async fn check_now(app: AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || daily::check(&app)).await.map_err(|e| e.to_string())?
 }
 
 /// Ask the local Claude Code where a term helps in a project, and where it doesn't.
 #[tauri::command]
-async fn find_use(app: AppHandle, project: String, term: claude::Term) -> Result<claude::Advice, String> {
+async fn find_use(app: AppHandle, project: String, term: claude::Term) -> Result<Found, String> {
     // Only folders on the list, so the page can't point Claude anywhere else.
-    if !list_projects(app.clone()).all.iter().any(|p| p.path == project) {
+    let Some(chosen) = list_projects(app.clone()).all.into_iter().find(|p| p.path == project) else {
         return Err("That project isn't on your list any more.".into());
-    }
+    };
+    let server = server(&app)?;
+    let login;
     let cancel = claude::Cancel::default();
     {
         let state = state(&app);
@@ -232,11 +316,17 @@ async fn find_use(app: AppHandle, project: String, term: claude::Term) -> Result
         }
         *running = Some(cancel.clone());
         let mut config = state.config.lock().unwrap();
+        login = config.login_for(&project);
         config.project = project.clone();
         config.save().unwrap_or_else(|e| eprintln!("vocab: {e}"));
     }
     let name = term.term.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || claude::find_use(&project, &term, &cancel)).await;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let advice = claude::find_use(&project, login.as_deref(), &term, &cancel)?;
+        let saved = advice.good_fit.as_ref().map(|fit| server.suggest(term.id, "asked", &chosen.name, fit));
+        Ok(Found { advice, unsaved: saved.and_then(Result::err) })
+    })
+    .await;
     *state(&app).claude.lock().unwrap() = None;
     let result = result.map_err(|e| e.to_string())?;
 
@@ -367,7 +457,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             snapshot, review, mark_used, ask_grok, connect, disconnect, get_settings, save_settings, open_web, hide_panel,
-            quit, list_projects, add_project, find_use, cancel_find
+            quit, list_projects, add_project, find_use, cancel_find, list_logins, add_login, remove_login, check_now
         ])
         .setup(|app| {
             // Menu bar only: no Dock icon, no app switcher entry.
@@ -381,6 +471,7 @@ pub fn run() {
                 card: Mutex::default(),
                 panel: Mutex::default(),
                 claude: Mutex::default(),
+                checking: Mutex::default(),
             });
 
             let quit = MenuItem::with_id(app, "quit", "Quit Vocab", true, None::<&str>)?;
@@ -404,6 +495,7 @@ pub fn run() {
                 if let Err(e) = poll(&handle) {
                     eprintln!("vocab: {e}");
                 }
+                daily::poll(&handle);
                 std::thread::sleep(POLL);
             });
             Ok(())

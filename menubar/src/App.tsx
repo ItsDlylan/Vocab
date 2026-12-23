@@ -1,10 +1,11 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Snapshot, days, fromNow } from "../../resources/js/lib/study";
+import { type Snapshot, type Suggestion, days, fromNow } from "../../resources/js/lib/study";
 import * as api from "./api";
 import { AskGrok } from "./AskGrok";
 import { CardView } from "./CardView";
 import { Connect } from "./Connect";
+import { DailyFind } from "./Fit";
 import { SettingsView } from "./SettingsView";
 import { UseIt } from "./UseIt";
 
@@ -12,13 +13,14 @@ export function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [server, setServer] = useState<string | null>(null);
   const [using, setUsing] = useState<api.TermInfo | null>(null);
+  const [found, setFound] = useState<Suggestion | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
   const midAnswer = useRef(false);
   const away = useRef(false);
-  away.current = using !== null;
+  away.current = using !== null || found !== null;
 
   const run = useCallback(async (action: () => Promise<Snapshot>) => {
     if (working.current) return;
@@ -49,7 +51,13 @@ export function App() {
     const stop = listen("panel-opened", () => {
       if (!midAnswer.current && !away.current) run(() => api.getSnapshot());
     });
-    return () => void stop.then((off) => off());
+    const stopFinds = listen("suggestion", () => {
+      if (!midAnswer.current && !away.current) run(() => api.getSnapshot());
+    });
+    return () => {
+      void stop.then((off) => off());
+      void stopFinds.then((off) => off());
+    };
   }, [server, run]);
 
   const waiting = snap?.grok.last?.state === "waiting";
@@ -65,12 +73,25 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (showSettings) setShowSettings(false);
-      else if (away.current) setUsing(null);
+      else if (away.current) {
+        setUsing(null);
+        setFound(null);
+      }
       else api.hidePanel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [showSettings]);
+
+  if (found) {
+    return (
+      <DailyFind
+        found={found}
+        onClose={() => setFound(null)}
+        onUsed={async () => setSnap(await api.markUsed(found.term_id, found.prompt))}
+      />
+    );
+  }
 
   if (using) {
     return (
@@ -126,6 +147,12 @@ export function App() {
             Try again
           </button>
         </div>
+      )}
+
+      {snap?.suggestion && (
+        <button className="find" onClick={() => setFound(snap.suggestion)}>
+          Use "{snap.suggestion.term}" in {snap.suggestion.project}
+        </button>
       )}
 
       {card && (

@@ -8,6 +8,8 @@ use std::path::Path;
 pub struct Project {
     pub name: String,
     pub path: String,
+    /// Name of the Claude login it uses; None for the default.
+    pub login: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -26,6 +28,7 @@ pub fn list(added: &[String], app_support: Option<&Path>) -> Vec<Project> {
     let by_hand = added.iter().map(|path| Project {
         name: Path::new(path).file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned()),
         path: path.clone(),
+        login: None,
     });
     let mut all: Vec<Project> = by_hand.chain(app_support.map(canvas).unwrap_or_default()).collect();
     all.retain(|p| Path::new(&p.path).is_dir());
@@ -43,7 +46,7 @@ fn canvas(app_support: &Path) -> Vec<Project> {
         .filter_map(|app| fs::read_to_string(app_support.join(app).join("agentcanvas/workspaces.json")).ok())
         .filter_map(|json| serde_json::from_str::<Canvas>(&json).ok())
         .flat_map(|c| c.workspaces)
-        .filter_map(|w| Some(Project { name: w.name, path: w.path? }))
+        .filter_map(|w| Some(Project { name: w.name, path: w.path?, login: None }))
         .collect()
 }
 

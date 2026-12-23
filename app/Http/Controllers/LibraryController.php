@@ -22,7 +22,7 @@ class LibraryController extends Controller
         return Inertia::render('library', [
             'terms' => $request->user()->terms()
                 ->where('status', '!=', Term::INBOX)
-                ->with(['uses' => fn ($q) => $q->latest()->latest('id')])
+                ->with(['uses' => fn ($q) => $q->latest()->latest('id'), 'suggestions' => fn ($q) => $q->latest('id')])
                 ->orderBy('key')
                 ->get(),
             'learnedLevel' => config('vocab.learned_level'),

@@ -3,6 +3,7 @@ import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
+import { type Suggestion } from '@/lib/study';
 import { Head, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 
@@ -19,6 +20,7 @@ interface Term {
     status: 'active' | 'skipped';
     level: number | null;
     uses: { id: number; kind: 'practice' | 'real'; body: string | null; created_at: string }[];
+    suggestions: (Omit<Suggestion, 'term'> & { used_at: string | null })[];
 }
 
 type Stage = 'Learned' | 'Learning' | 'Not started' | 'Skipped';
@@ -39,7 +41,14 @@ export default function Library({ terms, learnedLevel }: { terms: Term[]; learne
         (t) =>
             (stage ? stageOf(t) === stage : t.status !== 'skipped') &&
             (!topic || t.topic === topic) &&
-            [t.term, t.definition, t.prompt, t.weak_prompt, ...t.uses.map((u) => u.body)].some((text) => text?.toLowerCase().includes(query)),
+            [
+                t.term,
+                t.definition,
+                t.prompt,
+                t.weak_prompt,
+                ...t.uses.map((u) => u.body),
+                ...t.suggestions.flatMap((s) => [s.project, s.prompt]),
+            ].some((text) => text?.toLowerCase().includes(query)),
     );
 
     return (
@@ -110,6 +119,40 @@ function Detail({ term }: { term: Term }) {
                         {written.map((use) => (
                             <li key={use.id} className="whitespace-pre-wrap">
                                 <TermPrompt prompt={use.body!} term={term.term} />
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+            {term.suggestions.length > 0 && (
+                <div>
+                    <h2 className="text-sm font-medium">Places Claude found in your projects</h2>
+                    <ul className="mt-1 space-y-4">
+                        {term.suggestions.map((s) => (
+                            <li key={s.id}>
+                                <p className="text-muted-foreground text-sm break-words">
+                                    {s.project}: {s.place}
+                                </p>
+                                <p className="mt-1">{s.why}</p>
+                                <p className="mt-1 whitespace-pre-wrap">
+                                    <TermPrompt prompt={s.prompt} term={term.term} />
+                                </p>
+                                <div className="mt-2 flex items-center gap-2">
+                                    <CopyButton text={s.prompt} label="Copy prompt" />
+                                    {s.used_at ? (
+                                        <span className="text-muted-foreground text-sm">Used</span>
+                                    ) : (
+                                        term.status === 'active' && (
+                                            <Button
+                                                variant="secondary"
+                                                size="sm"
+                                                onClick={() => router.post(`/terms/${term.id}/used`, { body: s.prompt }, options)}
+                                            >
+                                                I used it
+                                            </Button>
+                                        )
+                                    )}
+                                </div>
                             </li>
                         ))}
                     </ul>
