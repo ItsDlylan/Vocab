@@ -17,6 +17,25 @@ Learn precise words for prompting AI agents, a few a day, and use them in real p
 
 The Library opens on your topics, such as Website UI or Coding. Open one to see its words grouped by category, or search across all of them. If a topic has no words yet, search for it and ask Grok for some. Rename a topic to the name of another to merge the two.
 
+## Does the word change anything?
+
+Each card says what the word gets a model to do that a vague prompt doesn't. To check, choose **Test it on Claude** in the menu bar app. Claude Haiku answers the vague prompt three times and the precise one three times, in an empty folder with no tools. Then Claude Sonnet counts the replies that do what the word means, without being told which prompt each came from. Three tries is a small sample, so run it again if a result surprises you. A test is seven short requests on your Claude login.
+
+## Points
+
+| For | Points |
+| --- | --- |
+| Using a word in a real prompt, once per word per day | 50 |
+| Testing a word on Claude for the first time | 20 |
+| Writing a practice prompt | 15 |
+| Answering a card that is due | 10 |
+
+Level 2 takes 100 points, level 3 another 200, level 4 another 300. Points never go down.
+
+## Add more words
+
+`php artisan vocab:add creative` sends 36 words for 3D modeling, 3D texturing, game UI and website UI to your inbox.
+
 ## Run it locally
 
 Needs PHP 8.2 or later, Composer and Node 20.19 or later.

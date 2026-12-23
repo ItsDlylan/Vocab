@@ -4,6 +4,7 @@ mod daily;
 mod logins;
 mod projects;
 mod server;
+mod trial;
 
 use chrono::{Local, Timelike};
 use config::Config;
@@ -77,6 +78,14 @@ struct Logins {
 struct Found {
     #[serde(flatten)]
     advice: claude::Advice,
+    unsaved: Option<String>,
+}
+
+/// A test result, plus why it couldn't be kept, if so.
+#[derive(Serialize)]
+struct Tested {
+    #[serde(flatten)]
+    trial: trial::Trial,
     unsaved: Option<String>,
 }
 
@@ -298,6 +307,34 @@ async fn check_now(app: AppHandle) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || daily::check(&app)).await.map_err(|e| e.to_string())?
 }
 
+/// Take the one slot for a Claude run the owner is waiting on.
+fn begin(app: &AppHandle) -> Result<claude::Cancel, String> {
+    let state = state(app);
+    let mut running = state.claude.lock().unwrap();
+    if running.is_some() {
+        return Err("Claude is still busy with the last one. Give it a moment.".into());
+    }
+    Ok(running.insert(claude::Cancel::default()).clone())
+}
+
+/// Test a word on Claude: the vague prompt against the precise one.
+#[tauri::command]
+async fn test_word(app: AppHandle, term: claude::Term) -> Result<Tested, String> {
+    let server = server(&app)?;
+    // An empty folder of our own, so no project's instructions reach Claude.
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("empty");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let cancel = begin(&app)?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let trial = trial::run(&dir, &term, &cancel)?;
+        let unsaved = server.trial(term.id, &trial).err();
+        Ok(Tested { trial, unsaved })
+    })
+    .await;
+    *state(&app).claude.lock().unwrap() = None;
+    result.map_err(|e| e.to_string())?
+}
+
 /// Ask the local Claude Code where a term helps in a project, and where it doesn't.
 #[tauri::command]
 async fn find_use(app: AppHandle, project: String, term: claude::Term) -> Result<Found, String> {
@@ -307,14 +344,9 @@ async fn find_use(app: AppHandle, project: String, term: claude::Term) -> Result
     };
     let server = server(&app)?;
     let login;
-    let cancel = claude::Cancel::default();
+    let cancel = begin(&app)?;
     {
         let state = state(&app);
-        let mut running = state.claude.lock().unwrap();
-        if running.is_some() {
-            return Err("Claude is still looking. Give it a moment.".into());
-        }
-        *running = Some(cancel.clone());
         let mut config = state.config.lock().unwrap();
         login = config.login_for(&project);
         config.project = project.clone();
@@ -457,7 +489,7 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             snapshot, review, mark_used, ask_grok, connect, disconnect, get_settings, save_settings, open_web, hide_panel,
-            quit, list_projects, add_project, find_use, cancel_find, list_logins, add_login, remove_login, check_now
+            quit, list_projects, add_project, find_use, cancel_find, list_logins, add_login, remove_login, check_now, test_word
         ])
         .setup(|app| {
             // Menu bar only: no Dock icon, no app switcher entry.

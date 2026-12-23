@@ -6,6 +6,9 @@ export interface Card {
     topic: string | null;
     category: string | null;
     definition: string;
+    /** What the word gets a model to do that the vague prompt doesn't. */
+    effect: string | null;
+    trial: Trial | null;
     weak_prompt: string | null;
     prompt: string;
     source_title: string | null;
@@ -13,6 +16,33 @@ export interface Card {
     /** new: first look. recall: see the term, think of the meaning. name: see the meaning, pick the term. */
     mode: 'new' | 'recall' | 'name';
     choices: string[];
+}
+
+/** The vague prompt against the precise one, on a real Claude. */
+export interface Trial {
+    model: string;
+    tries: number;
+    /** How many replies did what the word means. */
+    weak_hits: number;
+    strong_hits: number;
+    weak_reply: string;
+    strong_reply: string;
+}
+
+export interface Points {
+    total: number;
+    level: number;
+    /** Points since this level began, out of `needed` for the next one. */
+    into: number;
+    needed: number;
+}
+
+export function describeTrial({ weak_hits, strong_hits, tries }: Trial): string {
+    const gain = strong_hits - weak_hits;
+    if (gain > 0) return `The word took Claude from ${weak_hits} of ${tries} to ${strong_hits} of ${tries}.`;
+    if (gain < 0) return `The vague prompt did better this time, ${weak_hits} of ${tries} to ${strong_hits}.`;
+    if (weak_hits === tries) return 'Claude did this without the word too.';
+    return `The word made no difference this time: ${strong_hits} of ${tries} both ways.`;
 }
 
 export interface Snapshot {
@@ -25,6 +55,7 @@ export interface Snapshot {
     next_due: string | null;
     recent: { id: number; term: string; used_today: boolean }[];
     grok: GrokStatus;
+    points: Points;
     /** Today's find from the menu bar app's daily check, until it is used. */
     suggestion: Suggestion | null;
 }

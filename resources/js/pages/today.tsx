@@ -1,4 +1,6 @@
 import { CopyButton } from '@/components/copy-button';
+import { PointsBar } from '@/components/points-bar';
+import { Steering } from '@/components/steering';
 import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
@@ -8,7 +10,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 export default function Today(snapshot: Snapshot) {
-    const { card, learned, total, streak, recent, inbox, next_due, started, grok, suggestion } = snapshot;
+    const { card, learned, total, streak, recent, inbox, next_due, started, grok, suggestion, points } = snapshot;
 
     return (
         <AppLayout>
@@ -35,6 +37,7 @@ export default function Today(snapshot: Snapshot) {
                 </main>
 
                 <aside className="space-y-8 text-sm">
+                    <PointsBar points={points} />
                     <section>
                         <p className="font-serif text-3xl font-semibold">{days(streak)}</p>
                         <p className="text-muted-foreground mt-1">
@@ -211,6 +214,9 @@ function StudyCard({ card }: { card: Card }) {
                             </dd>
                         </div>
                     </dl>
+                    <div className="mt-6">
+                        <Steering effect={card.effect} trial={card.trial} />
+                    </div>
                     {card.source_url && (
                         <p className="mt-4 text-sm">
                             <a href={card.source_url} target="_blank" rel="noreferrer" className="text-muted-foreground underline underline-offset-4">
@@ -220,7 +226,7 @@ function StudyCard({ card }: { card: Card }) {
                     )}
 
                     <label htmlFor="practice" className="mt-8 block text-sm font-medium">
-                        Now write one of your own <span className="text-muted-foreground font-normal">(optional)</span>
+                        Now write one of your own <span className="text-muted-foreground font-normal">(optional, +15 points)</span>
                     </label>
                     <textarea
                         id="practice"

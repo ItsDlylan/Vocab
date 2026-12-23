@@ -7,7 +7,7 @@ import { type Card, type GrokStatus } from '@/lib/study';
 import { type SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 
-type Term = Pick<Card, 'id' | 'term' | 'topic' | 'category' | 'definition' | 'weak_prompt' | 'prompt'>;
+type Term = Pick<Card, 'id' | 'term' | 'topic' | 'category' | 'definition' | 'effect' | 'weak_prompt' | 'prompt'>;
 
 export default function Inbox({ terms, grok, topics: known }: { terms: Term[]; grok: GrokStatus; topics: string[] }) {
     const { status } = usePage<SharedData>().props;
@@ -55,6 +55,12 @@ export default function Inbox({ terms, grok, topics: known }: { terms: Term[]; g
                                         <div>
                                             <h3 className="font-serif text-xl font-semibold">{term.term}</h3>
                                             <p className="mt-1">{term.definition}</p>
+                                            {term.effect && (
+                                                <p className="mt-2">
+                                                    <span className="text-muted-foreground text-sm">What it gets the model to do: </span>
+                                                    {term.effect}
+                                                </p>
+                                            )}
                                             <p className="text-muted-foreground mt-2 text-sm">
                                                 <TermPrompt prompt={term.prompt} term={term.term} />
                                             </p>

@@ -24,6 +24,7 @@ class Term extends Model
     {
         return [
             'level' => 'integer',
+            'trial' => 'array',
             'due_at' => 'datetime',
             'introduced_at' => 'datetime',
             'reviewed_at' => 'datetime',

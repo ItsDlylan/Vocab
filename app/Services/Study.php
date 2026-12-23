@@ -11,7 +11,7 @@ use Illuminate\Support\Collection;
 /** Picks what to study, records answers and counts progress. */
 class Study
 {
-    public function __construct(private GrokBot $grok, private Suggestions $suggestions) {}
+    public function __construct(private GrokBot $grok, private Suggestions $suggestions, private Points $points) {}
 
     /**
      * Everything a study screen needs.
@@ -33,6 +33,7 @@ class Study
             'next_due' => $active()->whereNotNull('level')->orderBy('due_at')->first()?->due_at?->toIso8601String(),
             'recent' => $this->recent($user),
             'grok' => $this->grok->status($user),
+            'points' => $this->points->status($user),
             'suggestion' => $this->suggestions->current($user),
         ];
     }
@@ -57,16 +58,24 @@ class Study
                 'reviewed_at' => now(),
             ]);
         $term->refresh();
+        if ($counted) {
+            $this->points->award($term, Points::REVIEW);
+        }
 
         // Keep a prompt written on a stale card, but not a resent copy.
         $resent = fn () => $term->uses()->where(['kind' => TermUse::PRACTICE, 'body' => $practice])->exists();
         if (filled($practice) && ($counted || ! $resent())) {
             $this->logUse($term, TermUse::PRACTICE, $practice);
+            $this->points->award($term, Points::PRACTICE);
         }
     }
 
     public function logUse(Term $term, string $kind, ?string $body = null): TermUse
     {
+        if ($kind === TermUse::REAL && ! $term->uses()->where('kind', $kind)->where('created_at', '>=', $this->today())->exists()) {
+            $this->points->award($term, Points::REAL_USE);
+        }
+
         // Sending a suggested prompt settles that suggestion.
         if ($kind === TermUse::REAL && filled($body)) {
             $term->suggestions()->whereNull('used_at')->where('prompt', $body)->update(['used_at' => now()]);
@@ -112,7 +121,7 @@ class Study
         $choices = $term->level !== null && $term->level % 2 === 1 ? $this->choices($user, $term) : [];
 
         return [
-            ...$term->only(['id', 'term', 'topic', 'category', 'definition', 'weak_prompt', 'prompt', 'source_title', 'source_url']),
+            ...$term->only(['id', 'term', 'topic', 'category', 'definition', 'effect', 'trial', 'weak_prompt', 'prompt', 'source_title', 'source_url']),
             'mode' => match (true) {
                 $term->level === null => 'new',
                 $choices !== [] => 'name',

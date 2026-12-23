@@ -1,10 +1,12 @@
 import { AskGrok } from '@/components/ask-grok';
 import { CopyButton } from '@/components/copy-button';
+import { Meter } from '@/components/points-bar';
+import { Steering } from '@/components/steering';
 import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
-import { type GrokStatus, type Suggestion } from '@/lib/study';
+import { type GrokStatus, type Suggestion, type Trial } from '@/lib/study';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
@@ -14,6 +16,8 @@ interface Term {
     topic: string | null;
     category: string | null;
     definition: string;
+    effect: string | null;
+    trial: Trial | null;
     weak_prompt: string | null;
     prompt: string;
     source_title: string | null;
@@ -55,6 +59,8 @@ export default function Library({ terms, topic, grok, learnedLevel }: Props) {
     const stageOf = (t: Term): Stage =>
         t.status === 'skipped' ? 'Skipped' : t.level === null ? 'Not started' : t.level >= learnedLevel ? 'Learned' : 'Learning';
 
+    const learnedIn = (group: Term[]) => group.filter((t) => stageOf(t) === 'Learned').length;
+
     const query = search.trim().toLowerCase();
     const has = (texts: (string | null)[]) => texts.some((text) => text?.toLowerCase().includes(query));
     const inTopic = topic === null ? terms : terms.filter((t) => topicOf(t) === topic);
@@ -66,6 +72,7 @@ export default function Library({ terms, topic, grok, learnedLevel }: Props) {
                 t.topic,
                 t.category,
                 t.definition,
+                t.effect,
                 t.prompt,
                 t.weak_prompt,
                 ...t.uses.map((u) => u.body),
@@ -112,9 +119,12 @@ export default function Library({ terms, topic, grok, learnedLevel }: Props) {
                                 <Link href={topicUrl(name)} className="bg-card hover:border-foreground block h-full rounded-md border px-4 py-3">
                                     <span className="flex items-baseline justify-between gap-3">
                                         <span className="font-serif text-xl font-semibold">{name}</span>
-                                        <span className="text-muted-foreground shrink-0 text-sm">{words(group.length)}</span>
+                                        <span className="text-muted-foreground shrink-0 text-sm">
+                                            {learnedIn(group)} of {group.length} learned
+                                        </span>
                                     </span>
                                     <span className="text-muted-foreground mt-1 line-clamp-2 text-sm">{group.map((t) => t.term).join(', ')}</span>
+                                    <Meter value={learnedIn(group)} max={group.length} label={`Learned in ${name}`} className="mt-3" />
                                 </Link>
                             </li>
                         ))}
@@ -230,6 +240,7 @@ function Detail({ term }: { term: Term }) {
             <p>
                 <TermPrompt prompt={term.prompt} term={term.term} />
             </p>
+            <Steering effect={term.effect} trial={term.trial} />
             {written.length > 0 && (
                 <div>
                     <h2 className="text-sm font-medium">Prompts you wrote</h2>

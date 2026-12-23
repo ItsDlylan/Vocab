@@ -1,18 +1,21 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Snapshot, type Suggestion, days, fromNow } from "../../resources/js/lib/study";
+import { type Card, type Snapshot, type Suggestion, fromNow } from "../../resources/js/lib/study";
 import * as api from "./api";
 import { AskGrok } from "./AskGrok";
 import { CardView } from "./CardView";
 import { Connect } from "./Connect";
 import { DailyFind } from "./Fit";
+import { PointsBar } from "./PointsBar";
 import { SettingsView } from "./SettingsView";
+import { TrialView } from "./TrialView";
 import { UseIt } from "./UseIt";
 
 export function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [server, setServer] = useState<string | null>(null);
   const [using, setUsing] = useState<api.TermInfo | null>(null);
+  const [testing, setTesting] = useState<Card | null>(null);
   const [found, setFound] = useState<Suggestion | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [error, setError] = useState("");
@@ -20,7 +23,7 @@ export function App() {
   const working = useRef(false);
   const midAnswer = useRef(false);
   const away = useRef(false);
-  away.current = using !== null || found !== null;
+  away.current = using !== null || found !== null || testing !== null;
 
   const run = useCallback(async (action: () => Promise<Snapshot>) => {
     if (working.current) return;
@@ -69,6 +72,12 @@ export function App() {
     return () => clearInterval(timer);
   }, [waiting, run]);
 
+  const closeTest = () => {
+    setTesting(null);
+    // Bring in the saved result and its points. Past the daily limit, only `true` brings this card back.
+    run(() => api.getSnapshot(true));
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -76,12 +85,14 @@ export function App() {
       else if (away.current) {
         setUsing(null);
         setFound(null);
-      }
-      else api.hidePanel();
+        if (testing) closeTest();
+      } else api.hidePanel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showSettings]);
+  }, [showSettings, testing]);
+
+  if (testing) return <TrialView card={testing} onClose={closeTest} />;
 
   if (found) {
     return (
@@ -134,7 +145,7 @@ export function App() {
   return (
     <main className="panel">
       <header>
-        <span className="count">{snap && `${snap.learned} of ${snap.total} learned, ${days(snap.streak)} streak`}</span>
+        {snap ? <PointsBar points={snap.points} streak={snap.streak} /> : <span />}
         <button className="quiet" onClick={() => setShowSettings(true)}>
           Settings
         </button>
@@ -161,6 +172,7 @@ export function App() {
           card={card}
           busy={busy}
           onUse={() => setUsing(card)}
+          onTest={() => setTesting(card)}
           onProgress={(active) => (midAnswer.current = active)}
           onAnswer={(knew) => {
             midAnswer.current = false;

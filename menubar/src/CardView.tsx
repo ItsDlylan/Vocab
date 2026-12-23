@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
-import { type Card, splitAtTerm } from "../../resources/js/lib/study";
+import { type Card, describeTrial, splitAtTerm } from "../../resources/js/lib/study";
 
 interface Props {
   card: Card;
   busy: boolean;
   /** Look for a place to use the term in a project. */
   onUse: () => void;
+  /** Test the word on Claude. */
+  onTest: () => void;
   onProgress: (active: boolean) => void;
   onAnswer: (knew: boolean) => void;
 }
 
-export function CardView({ card, busy, onUse, onProgress, onAnswer }: Props) {
+export function CardView({ card, busy, onUse, onTest, onProgress, onAnswer }: Props) {
   const [revealed, setRevealed] = useState(card.mode === "new");
   const [picked, setPicked] = useState<string | null>(null);
   const [before, match, after] = splitAtTerm(card.prompt, card.term);
@@ -74,6 +76,17 @@ export function CardView({ card, busy, onUse, onProgress, onAnswer }: Props) {
         {revealed ? (
           <div className="answer">
             <p className="definition">{card.definition}</p>
+            {card.effect && (
+              <div className="effect">
+                <p className="meta">What it gets the model to do</p>
+                <p>{card.effect}</p>
+              </div>
+            )}
+            {card.weak_prompt && (
+              <button className="link test" onClick={onTest}>
+                {card.trial ? describeTrial(card.trial) : "Test it on Claude"}
+              </button>
+            )}
             <dl>
               {card.weak_prompt && (
                 <>

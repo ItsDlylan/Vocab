@@ -36,6 +36,7 @@ class AddTerms extends Tool
             'terms' => $schema->array()->min(1)->max(50)->required()->items($schema->object([
                 'term' => $schema->string()->description('The word or phrase, without formatting.')->required(),
                 'definition' => $schema->string()->description('One or two plain sentences.')->required(),
+                'effect' => $schema->string()->description('One sentence on what the term gets a model to do that the weak prompt does not. Name concrete behavior, such as "Existence checks and a second-run test, instead of a warning not to run it twice."'),
                 'prompt' => $schema->string()->description('An example prompt that uses the term.')->required(),
                 'weak_prompt' => $schema->string()->description('The vague way to ask for the same thing without knowing the term.'),
                 'category' => $schema->string()->description('A group within the topic, such as "Color".'),

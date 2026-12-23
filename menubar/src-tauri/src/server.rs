@@ -1,6 +1,7 @@
 //! Requests to the Laravel app.
 
 use crate::claude::{GoodFit, Term};
+use crate::trial::Trial;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -69,6 +70,11 @@ impl Server {
     pub fn suggest(&self, id: i64, origin: &str, project: &str, fit: &GoodFit) -> Result<Value, String> {
         let body = json!({ "origin": origin, "project": project, "place": fit.place, "why": fit.why, "prompt": fit.prompt });
         self.send("POST", &format!("terms/{id}/suggestions"), Some(body))
+    }
+
+    /// Keep the result of testing a word on Claude.
+    pub fn trial(&self, id: i64, trial: &Trial) -> Result<Value, String> {
+        self.send("POST", &format!("terms/{id}/trial"), Some(json!(trial)))
     }
 
     /// Every study request answers with a snapshot.
@@ -145,6 +151,9 @@ mod tests {
         assert_eq!(server.candidates().unwrap()[0].id, id);
         let fit = GoodFit { place: "a.rs".into(), why: "w".into(), prompt: "p".into() };
         assert_eq!(server.suggest(id, "daily", "Shop", &fit).unwrap()["suggestion"]["project"], "Shop");
+        let trial = Trial { model: "haiku".into(), tries: 3, weak_hits: 0, strong_hits: 3, weak_reply: "a".into(), strong_reply: "b".into() };
+        let before = next["points"]["total"].as_i64().unwrap();
+        assert!(server.trial(id, &trial).unwrap()["points"]["total"].as_i64().unwrap() > before);
         assert_eq!(server.ask_grok("", 5).unwrap_err(), "Connect the Grok webhook in Settings first.");
 
         let wrong = Server::new(&env("VOCAB_URL"), "wrong").unwrap();

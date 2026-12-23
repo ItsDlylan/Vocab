@@ -19,6 +19,7 @@ class TermInbox
         return [
             "{$prefix}term" => ['required', 'string', 'max:120'],
             "{$prefix}definition" => ['required', 'string', 'max:2000'],
+            "{$prefix}effect" => ['nullable', 'string', 'max:1000'],
             "{$prefix}prompt" => ['required', 'string', 'max:2000'],
             "{$prefix}weak_prompt" => ['nullable', 'string', 'max:2000'],
             "{$prefix}category" => ['nullable', 'string', 'max:120'],
@@ -45,6 +46,7 @@ class TermInbox
                 'topic' => $file($item['topic'] ?? $topic),
                 'category' => $item['category'] ?? null,
                 'definition' => $item['definition'],
+                'effect' => $item['effect'] ?? null,
                 'weak_prompt' => $item['weak_prompt'] ?? null,
                 'prompt' => $item['prompt'],
                 'source_title' => $item['source_title'] ?? null,
@@ -58,10 +60,14 @@ class TermInbox
         return compact('added', 'duplicates');
     }
 
+    /** @return list<array<string, string>> */
+    public static function deck(string $name): array
+    {
+        return json_decode(file_get_contents(database_path('data/'.basename($name).'.json')), true, flags: JSON_THROW_ON_ERROR);
+    }
+
     public function addStarterDeck(User $user): void
     {
-        $items = json_decode(file_get_contents(database_path('data/starter.json')), true, flags: JSON_THROW_ON_ERROR);
-
-        $this->add($user, $items, null, 'starter', Term::ACTIVE);
+        $this->add($user, self::deck('starter'), null, 'starter', Term::ACTIVE);
     }
 }

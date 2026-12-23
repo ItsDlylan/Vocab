@@ -23,6 +23,9 @@ pub struct Term {
     pub term: String,
     pub definition: String,
     pub prompt: String,
+    /// The vague way to ask for the same thing.
+    #[serde(default)]
+    pub weak_prompt: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -88,14 +91,14 @@ pub fn find_any<'a>(
 }
 
 /// Which Claude Code to run, and as whom.
-struct Claude<'a> {
+pub struct Claude<'a> {
     binary: PathBuf,
     path: &'a str,
     login: Option<&'a Path>,
 }
 
 impl<'a> Claude<'a> {
-    fn installed(login: Option<&'a Path>) -> Result<Self, String> {
+    pub fn installed(login: Option<&'a Path>) -> Result<Self, String> {
         // Claude would make an empty folder and ask for a login, which hides the real problem.
         if let Some(gone) = login.filter(|l| !l.is_dir()) {
             return Err(format!("The Claude login folder {} is gone. Choose another in Settings.", gone.display()));
@@ -181,15 +184,36 @@ fn schema() -> Value {
 fn ask<T: DeserializeOwned>(claude: &Claude, project: &Path, question: &str, schema: &Value, cancel: &Cancel) -> Result<T, String> {
     let mut command = Command::new(&claude.binary);
     command
-        .args(["-p", "--output-format", "json", "--model", MODEL, "--no-session-persistence"])
-        .args(["--json-schema", &schema.to_string()])
+        .args(["--model", MODEL, "--json-schema", &schema.to_string()])
         // Read-only, and confined to the project.
-        .args(["--restricted", "--strict-mcp-config", "--permission-mode", "dontAsk"])
         .args(["--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"])
-        .args(["--disallowedTools", "Read(**/.env*)"])
-        .current_dir(project)
+        .args(["--disallowedTools", "Read(**/.env*)"]);
+    parse(&run(command, claude, project, question, cancel)?, |output| T::deserialize(&output["structured_output"]).ok())
+}
+
+/// A question that needs no files or tools. Without a schema, the answer is plain text.
+pub fn think(claude: &Claude, dir: &Path, model: &str, system: &str, question: &str, schema: Option<&Value>, cancel: &Cancel) -> Result<Value, String> {
+    let mut command = Command::new(&claude.binary);
+    command.args(["--model", model, "--tools", "", "--system-prompt", system]);
+    if let Some(schema) = schema {
+        command.args(["--json-schema", &schema.to_string()]);
+    }
+    let field = if schema.is_some() { "structured_output" } else { "result" };
+    parse(&run(command, claude, dir, question, cancel)?, |output| output.get(field).filter(|v| !v.is_null()).cloned())
+}
+
+struct Output {
+    stdout: String,
+    stderr: String,
+}
+
+fn run(mut command: Command, claude: &Claude, dir: &Path, question: &str, cancel: &Cancel) -> Result<Output, String> {
+    command
+        .args(["-p", "--output-format", "json", "--no-session-persistence"])
+        .args(["--restricted", "--strict-mcp-config", "--permission-mode", "dontAsk"])
+        .current_dir(dir)
         .env("PATH", claude.path)
-        .env("PWD", project)
+        .env("PWD", dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -215,9 +239,12 @@ fn ask<T: DeserializeOwned>(claude: &Claude, project: &Path, question: &str, sch
         let _ = child.wait();
         return Err(problem);
     }
-    let (stdout, stderr) = (stdout.join().unwrap_or_default(), stderr.join().unwrap_or_default());
-    read_answer(&stdout).map_err(|e| {
-        let detail = stderr.trim().lines().last().unwrap_or("");
+    Ok(Output { stdout: stdout.join().unwrap_or_default(), stderr: stderr.join().unwrap_or_default() })
+}
+
+fn parse<T>(output: &Output, pick: impl Fn(&Value) -> Option<T>) -> Result<T, String> {
+    read_answer(&output.stdout, pick).map_err(|e| {
+        let detail = output.stderr.trim().lines().last().unwrap_or("");
         match e {
             Some(message) => message,
             None if detail.is_empty() => "Claude Code stopped without an answer. Try again.".into(),
@@ -262,12 +289,12 @@ fn wait(child: &mut Child, cancel: &Cancel) -> Result<(), String> {
 }
 
 /// The error is Claude's own message, or None if there was no usable output.
-fn read_answer<T: DeserializeOwned>(stdout: &str) -> Result<T, Option<String>> {
+fn read_answer<T>(stdout: &str, pick: impl Fn(&Value) -> Option<T>) -> Result<T, Option<String>> {
     let output: Value = serde_json::from_str(stdout.trim()).map_err(|_| None)?;
     if output["is_error"] == true {
         return Err(output["result"].as_str().filter(|m| !m.is_empty()).map(|m| format!("Claude Code: {m}")));
     }
-    T::deserialize(&output["structured_output"]).map_err(|_| None)
+    pick(&output).ok_or(None)
 }
 
 /// The PATH the owner's terminal uses. An app opened from Finder gets a bare one without Homebrew or ~/.local/bin.
@@ -341,7 +368,7 @@ mod tests {
         let advice = run("ok", &format!("cat >/dev/null; echo '{answer}'"), &Cancel::default()).unwrap();
         assert_eq!(advice.good_fit.unwrap().place, "a.rs");
         let none = r#"{"is_error":false,"structured_output":{"good_fit":null,"poor_fit":{"where":"b.rs","why":"x"}}}"#;
-        assert!(read_answer::<Advice>(none).unwrap().good_fit.is_none());
+        assert!(read_answer(none, |o| Advice::deserialize(&o["structured_output"]).ok()).unwrap().good_fit.is_none());
     }
 
     /// Uses the real Claude Code and its login: VOCAB_PROJECT=/path cargo test real_claude -- --ignored --nocapture
@@ -353,6 +380,7 @@ mod tests {
             term: "Idempotent".into(),
             definition: "Running it twice has the same effect as running it once.".into(),
             prompt: "Make the script idempotent: a second run must change nothing.".into(),
+            weak_prompt: None,
         };
         let project = std::env::var("VOCAB_PROJECT").unwrap();
         let login = std::env::var_os("VOCAB_LOGIN").map(PathBuf::from);
@@ -372,7 +400,7 @@ mod tests {
 
     #[test]
     fn a_pick_names_its_term_or_is_empty() {
-        let pick = |fit: &str| read_answer::<Pick>(&format!(r#"{{"structured_output":{{"fit":{fit}}}}}"#)).unwrap().fit;
+        let pick = |fit: &str| read_answer(&format!(r#"{{"structured_output":{{"fit":{fit}}}}}"#), |o| Pick::deserialize(&o["structured_output"]).ok()).unwrap().fit;
         assert!(pick("null").is_none());
         let found = pick(r#"{"term":"Atomic","where":"a.rs","why":"w","prompt":"p"}"#).unwrap();
         assert_eq!((found.term.as_str(), found.fit.place.as_str()), ("Atomic", "a.rs"));

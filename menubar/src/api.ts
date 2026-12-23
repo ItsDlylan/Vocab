@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Card, Snapshot } from "../../resources/js/lib/study";
+import type { Card, Snapshot, Trial } from "../../resources/js/lib/study";
 
 export interface Settings {
   /** Hours between reminders; 0 turns them off. */
@@ -34,11 +34,14 @@ export interface Advice {
   unsaved: string | null;
 }
 
-export type TermInfo = Pick<Card, "id" | "term" | "definition" | "prompt">;
+export type TermInfo = Pick<Card, "id" | "term" | "definition" | "prompt" | "weak_prompt">;
 
 export const listProjects = () => invoke<Projects>("list_projects");
 export const addProject = () => invoke<Projects>("add_project");
 export const findUse = (project: string, term: TermInfo) => invoke<Advice>("find_use", { project, term });
+/** Test a word on Claude. `unsaved` says why the result couldn't be kept, if so. */
+export const testWord = ({ id, term, definition, prompt, weak_prompt }: TermInfo) =>
+  invoke<Trial & { unsaved: string | null }>("test_word", { term: { id, term, definition, prompt, weak_prompt } });
 export const cancelFind = () => invoke<void>("cancel_find");
 
 export const listLogins = () => invoke<Logins>("list_logins");
