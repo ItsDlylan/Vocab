@@ -19,7 +19,7 @@ const SHARPEN_WINDOW: i64 = 60 * 60;
 
 const WORDS: &str = "words.json";
 /// The same words as a list, for /sharpen.
-pub const WORD_LIST: &str = "words.md";
+const WORD_LIST: &str = "words.md";
 const USES: &str = "uses.jsonl";
 const SENDING: &str = "uses.sending.jsonl";
 const SHARPENED: &str = "sharpened";

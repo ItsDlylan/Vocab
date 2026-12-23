@@ -3,17 +3,15 @@ name: sharpen
 description: Turn a vague request into a precise prompt, using words you are learning in Vocab.
 argument-hint: "[what you want, or what looks wrong]"
 disable-model-invocation: true
-allowed-tools: Bash(cat:*)
+allowed-tools: Read(~/Library/Application Support/com.itsdlylan.vocab/words.md)
 ---
 <!-- Added by Vocab (com.itsdlylan.vocab). Turn it off in the menu bar app's Settings. -->
 
-The user is learning precise words for directing AI agents. Help them sharpen one request. Don't start the work it describes, and don't read or change any files.
+The user is learning precise words for directing AI agents. Help them sharpen one request. Don't start the work it describes, and don't read any other files or change anything.
 
 Their request: $ARGUMENTS
 
-The words they are learning:
-
-!`cat {{words}}`
+First read `~/Library/Application Support/com.itsdlylan.vocab/words.md`. It lists the words they are learning. If it is missing, carry on without it.
 
 1. If the request is empty, ask what they want done, and stop there.
 2. Pick the one word that fits the request best. Prefer a word from the list. If none truly fits, use the standard term from that field and say that it isn't in Vocab yet.

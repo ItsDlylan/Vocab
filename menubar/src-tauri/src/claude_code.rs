@@ -1,6 +1,6 @@
 //! Adds the prompt hook and the /sharpen skill to Claude Code, and takes them out again.
 
-use crate::{hook, logins};
+use crate::logins;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -57,9 +57,8 @@ pub fn connect(home: &Path, dir: &Path) -> Result<(), String> {
         }
         write(file, &with_hook(settings, Some(ours.clone()))?)?;
     }
-    let text = SKILL.replace("{{words}}", &quoted(&dir.join(hook::WORD_LIST)));
     for skill in skills {
-        fs::create_dir_all(skill.parent().unwrap()).and_then(|()| fs::write(&skill, &text)).map_err(|e| format!("Couldn't add /sharpen: {e}"))?;
+        fs::create_dir_all(skill.parent().unwrap()).and_then(|()| fs::write(&skill, SKILL)).map_err(|e| format!("Couldn't add /sharpen: {e}"))?;
     }
     Ok(())
 }
@@ -179,7 +178,7 @@ mod tests {
         assert_eq!(groups[0]["hooks"][0]["command"], "~/notify.sh");
         assert_eq!(groups[1]["hooks"][0]["async"], true);
         let skill = fs::read_to_string(home.join("skills/sharpen/SKILL.md")).unwrap();
-        assert!(skill.contains("Application Support/com.itsdlylan.vocab/words.md'`") && !skill.contains("{{"));
+        assert_eq!(skill, SKILL);
 
         disconnect(&home, &dir).unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), BEFORE);
