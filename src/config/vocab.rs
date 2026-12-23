@@ -23,7 +23,7 @@ pub struct Vocab {
     pub timezone: String,
 
     /// New words introduced per day before the app says you are caught up.
-    #[env("VOCAB_NEW_PER_DAY", default = 5)]
+    #[env("VOCAB_NEW_PER_DAY", default = 10)]
     pub new_per_day: u64,
 
     /// New words also wait while today's answers plus the reviews due within a day reach this.

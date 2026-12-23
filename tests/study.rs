@@ -213,6 +213,36 @@ async fn a_miss_is_relearned_then_resumes_one_step_down(app: Application) -> lar
 }
 
 #[laravel::test]
+async fn words_missed_twice_make_way_for_new_ones_until_the_next_day(app: Application) -> laravel::Result<()> {
+    let user = owner(&app).await?;
+    let mut missed = Vec::new();
+    for _ in 0..3 {
+        let term = card(&user).await?;
+        give_up(&term).await?;
+        missed.push(term.id);
+    }
+
+    app.travel(4.hours());
+    for id in &missed {
+        let term = card(&user).await?;
+        assert_eq!(term.id, *id);
+        give_up(&term).await?;
+    }
+    assert!(card(&user).await?.level.is_none());
+    app.travel(4.hours());
+    assert!(card(&user).await?.level.is_none());
+
+    app.travel(20.hours());
+    let term = card(&user).await?;
+    assert_eq!(term.id, missed[0]);
+    study::answer(&term, Some(&term.term), true).await?; // A hint isn't recall either.
+    app.travel(4.hours());
+    assert_ne!(card(&user).await?.id, missed[0]);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn learned_means_recalled_after_fourteen_days_from_a_problem_not_seen_before(
     app: Application,
 ) -> laravel::Result<()> {
@@ -370,7 +400,7 @@ async fn everyday_words_are_not_looked_for(app: Application) -> laravel::Result<
 async fn the_steering_round_comes_once_a_day_when_caught_up(app: Application) -> laravel::Result<()> {
     let user = owner(&app).await?;
     assert_eq!(study::snapshot(&user, false).await?["round"], Value::Null); // A card is waiting.
-    for _ in 0..5 {
+    for _ in 0..vocab().new_per_day {
         let term = card(&user).await?;
         say(&term, &term.term).await?;
     }

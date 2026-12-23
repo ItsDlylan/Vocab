@@ -220,6 +220,11 @@ async fn schedule(term: &Term, result: &str, gap: Option<i64>) -> laravel::Resul
         (_, Some(0)) => (1, term.resume_level),
         (_, Some(level)) => (term.resume_level.unwrap_or(level + 1).min(top), None),
     };
+    // A failed relearning waits a day, so the same few words can't hold back new ones.
+    let wait = match (result, term.level) {
+        (Review::MISS | Review::HINTED, Some(0)) => MINUTES_PER_DAY,
+        _ => INTERVALS[next as usize],
+    };
     let held_days = match result {
         Review::MISS => 0,
         Review::HINTED => term.held_days,
@@ -231,7 +236,7 @@ async fn schedule(term: &Term, result: &str, gap: Option<i64>) -> laravel::Resul
         level: next,
         resume_level: resume,
         held_days,
-        due_at: now.plus(INTERVALS[next as usize].minutes()),
+        due_at: now.plus(wait.minutes()),
         introduced_at: term.introduced_at.unwrap_or(now),
         reviewed_at: now,
     })
