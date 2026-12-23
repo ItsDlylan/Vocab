@@ -4,8 +4,8 @@ Learn precise words for prompting AI agents, a few a day, and use them in real p
 
 ![The Library open on 3D texturing, with a drawing beside each word](docs/library.png)
 
-- **Web app** (Laravel and React): study, search your library, approve new words, see what is sticking.
-- **Menu bar app** (Rust and React, in `menubar/`): brings up words during the day, tests them on your own Claude, and notices when you use one in Claude Code.
+- **Web app** ([Laravel Rust](https://github.com/laravel/rust-framework) and React): study, search your library, approve new words, see what is sticking.
+- **Menu bar app** (Tauri, in Rust and React, in `menubar/`): brings up words during the day, tests them on your own Claude, and notices when you use one in Claude Code.
 - **Grok Bot or Claude**: sends new words straight to your inbox over MCP.
 
 ## Contents
@@ -31,38 +31,50 @@ The web app and the menu bar app work fully on your Mac. Grok and Claude need th
 
 ## Run it on your Mac
 
-You need PHP 8.2 or later, Composer, and Node 20.19 or later.
+You need [Rust](https://rustup.rs) 1.99 or later and Node 22.18 or later.
 
 The first time:
 
 ```sh
-composer install
 npm install
 cp .env.example .env
-php artisan key:generate
-touch database/database.sqlite
-php artisan migrate
+cargo run -- key:generate
+cargo run -- migrate
 ```
+
+The first build takes a few minutes. Later ones take seconds.
 
 Every time:
 
 ```sh
-composer run dev
+npm run dev
 ```
 
-Open http://localhost:8000/register. The first account gets a starter deck, and sign-up closes after it. Press Control-C in the terminal to stop the server.
+Open http://localhost:8000/register. The first account gets a starter deck, and sign-up closes after it. Press Control-C in the terminal to stop the server. After you change Rust code, stop it and start it again; changes to the React pages show up as you save.
 
-After pulling new code, run `composer install && npm install && php artisan migrate`.
+After pulling new code, run `npm install && cargo run -- migrate`.
 
 To add 36 words for 3D modeling, 3D texturing, game UI and website UI to your inbox:
 
 ```sh
-php artisan vocab:add creative
+cargo run -- vocab:add creative
 ```
+
+Your words are in `database/vocab.sqlite`.
+
+### Bring your progress from the PHP version
+
+The first version of the web app was written in PHP. After `cargo run -- migrate`, and **before you register**, copy your account over:
+
+```sh
+cargo run -- vocab:import database/database.sqlite
+```
+
+It reads the old file and doesn't change it. Your password, words, history, points and keys stay the same, so the menu bar app keeps working. If you had connected the Grok webhook, connect it again.
 
 ## Build the menu bar app
 
-You need a Mac with [Rust](https://rustup.rs) and the Xcode command line tools.
+You need a Mac with the Xcode command line tools.
 
 ```sh
 cd menubar
@@ -78,43 +90,50 @@ The key is stored in a file only your Mac user can read. To keep the app, drag i
 
 ## Host it on Laravel Cloud
 
-1. Push this repo to GitHub. In [Laravel Cloud](https://cloud.laravel.com), create an application from it and pick the branch and a region.
-2. On the environment's canvas, choose **Add database**. MySQL and Postgres both work. Put it in the same region. SQLite doesn't work there, because Cloud clears the disk on every deploy.
-3. In the environment's settings, choose PHP 8.4 and Node 22.
-4. Set the build commands:
+1. Push this repo to GitHub. In [Laravel Cloud](https://cloud.laravel.com), create an application from it and pick the branch and a region. Cloud sees that it's a Laravel Rust app and fills in the build and start commands.
+2. On the environment's canvas, choose **Add database** and pick **Serverless Postgres** in the same region. SQLite doesn't work there, because Cloud clears the disk on every deploy.
+3. In the environment's settings, check the build commands:
 
    ```sh
-   composer install --no-dev
    npm ci --audit false
    npm run build
-   php artisan optimize
+   cargo build --release
    ```
 
-5. Set the deploy command:
+4. Check that the deploy command is there and has no `#` in front:
 
    ```sh
-   php artisan migrate --force
+   /var/www/bin/vocab migrate --force
    ```
 
-6. Check the environment variables:
+5. Add these environment variables:
 
    | Variable | Value |
    | --- | --- |
    | `APP_NAME` | `Vocab` |
-   | `APP_KEY` | If it's missing, paste the output of `php artisan key:generate --show` |
-   | `APP_ENV` | `production` |
-   | `APP_DEBUG` | `false` |
+   | `SESSION_DRIVER` | `database` |
+   | `QUEUE_CONNECTION` | `sync`, so password reset emails go out without a worker |
    | `VOCAB_TIMEZONE` | Your timezone, such as `America/New_York`. Without it, days change over on Central time. |
 
-   Cloud adds the database settings itself. Never change `APP_KEY` later: the saved Grok webhook can't be read without the old one.
+   Cloud sets `APP_KEY`, `APP_URL` and the database address itself. Never change `APP_KEY` later: the saved Grok webhook can't be read without the old one.
 
-7. Deploy, then **register right away** at `https://your-app/register`. Until you do, anyone with the address could take the only account.
-8. For the 36 extra words, run `php artisan vocab:add creative` from the environment's **Commands** tab.
-9. In the menu bar app's settings, disconnect from `localhost` and enter the hosted address with a new key made there.
+6. Deploy, then **register right away** at `https://your-app/register`, or bring your progress over as below. Until one of those is done, anyone with the address could take the only account.
+7. For the 36 extra words, run `vocab vocab:add creative` from the environment's **Commands** tab.
+8. In the menu bar app's settings, disconnect from `localhost` and enter the hosted address with a new key made there.
 
-The app has no queued jobs or scheduled tasks, so it needs no worker, scheduler or cache.
+Password reset emails need a mail service. Until you set the `MAIL_` variables, they only appear in the logs.
 
-The hosted copy starts empty. Words and progress from your Mac aren't copied over, so host it before you build up a long history.
+To use MySQL instead, change `database-postgres` to `database-mysql` in `Cargo.toml` before you deploy.
+
+### Bring your progress from your Mac
+
+Do this instead of registering, while the hosted copy has no account. Turn on the database's public endpoint in Cloud, copy its connection URL, and run this on your Mac:
+
+```sh
+DB_CONNECTION=pgsql DATABASE_URL="<the connection URL>" cargo run -- vocab:import database/vocab.sqlite
+```
+
+Turn the public endpoint off again afterwards. Your password and keys work on the hosted copy too. Connect the Grok webhook again there.
 
 ## Connect Grok Bot
 
@@ -260,12 +279,15 @@ Set `VOCAB_LOGIN=/path/to/login` to try another login, and `VOCAB_ANY=1` to try 
 ## Tests
 
 ```sh
-php artisan test
-cd menubar/src-tauri && cargo test
+cargo test
+(cd menubar/src-tauri && cargo test)
+npm run types:check && npm run lint
 ```
+
+The web tests use a fresh in-memory SQLite database. To run them on Postgres, set `DB_CONNECTION=pgsql` and `DATABASE_URL` to an empty database that they may copy.
 
 ## Add your own drawings
 
-The drawings for the built-in words are SVG files in `database/data/pictures`, named after the word. The sentence under each one is `picture_note` in `database/data/starter.json` or `creative.json`. New files reach new accounts and `vocab:add`; existing words keep the drawing they have.
+The drawings for the built-in words are SVG files in `database/data/pictures`, named after the word. The sentence under each one is `picture_note` in `database/data/starter.json` or `creative.json`. They are built into the program, so rebuild it after a change. New files reach new accounts and `vocab:add`; existing words keep the drawing they have.
 
 Drawings sent by Grok or Claude are checked and shown only as images, so a script inside one can't run.
