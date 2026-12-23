@@ -90,50 +90,52 @@ The key is stored in a file only your Mac user can read. To keep the app, drag i
 
 ## Host it on Laravel Cloud
 
-1. Push this repo to GitHub. In [Laravel Cloud](https://cloud.laravel.com), create an application from it and pick the branch and a region. Cloud sees that it's a Laravel Rust app and fills in the build and start commands.
-2. On the environment's canvas, choose **Add database** and pick **Serverless Postgres** in the same region. SQLite doesn't work there, because Cloud clears the disk on every deploy.
-3. In the environment's settings, check the build commands:
+This runs on the smallest server with no paid database. Your words stay in one SQLite file. Cloud wipes the server's disk whenever it sleeps, restarts or deploys, so with `VOCAB_SNAPSHOT=true` the app copies the file to a private storage bucket after every change, and loads it again when it starts. It also keeps one copy per day for 30 days.
 
-   ```sh
-   npm ci --audit false
-   npm run build
-   cargo build --release
-   ```
+You need the [Cloud CLI](https://cloud.laravel.com/docs/api/cli) or the dashboard.
 
-4. Check that the deploy command is there and has no `#` in front:
-
-   ```sh
-   /var/www/bin/vocab migrate --force
-   ```
-
+1. In [Laravel Cloud](https://cloud.laravel.com), create an application from this repo. Cloud sees that it's a Laravel Rust app and fills in the build and start commands. Don't add a database.
+2. Set the App cluster to **Flex 512 MiB** with 1 replica, and turn on **Scale to zero**.
+3. Create a **private** bucket with a read and write key.
+4. Leave the deploy command commented out. The app updates its own tables when it starts.
 5. Add these environment variables:
 
    | Variable | Value |
    | --- | --- |
    | `APP_NAME` | `Vocab` |
-   | `SESSION_DRIVER` | `database` |
+   | `DB_CONNECTION` | `sqlite` |
+   | `DATABASE_URL` | `sqlite:///tmp/vocab.sqlite?mode=rwc&journal_mode=wal` |
+   | `VOCAB_SNAPSHOT` | `true` |
+   | `FILESYSTEM_DISK` | `bucket` |
+   | `VOCAB_BUCKET` | The bucket's ID, which starts with `fls-` |
+   | `VOCAB_BUCKET_ENDPOINT` | The bucket's endpoint |
+   | `VOCAB_BUCKET_KEY`, `VOCAB_BUCKET_SECRET` | The bucket's access key and secret |
+   | `SESSION_DRIVER` | `cookie` |
+   | `CACHE_STORE` | `memory` |
    | `QUEUE_CONNECTION` | `sync`, so password reset emails go out without a worker |
    | `VOCAB_TIMEZONE` | Your timezone, such as `America/New_York`. Without it, days change over on Central time. |
 
-   Cloud sets `APP_KEY`, `APP_URL` and the database address itself. Never change `APP_KEY` later: the saved Grok webhook can't be read without the old one.
+   Never change `APP_KEY` later: the saved Grok webhook can't be read without the old one.
 
-6. Deploy, then **register right away** at `https://your-app/register`, or bring your progress over as below. Until one of those is done, anyone with the address could take the only account.
-7. For the 36 extra words, run `vocab vocab:add creative` from the environment's **Commands** tab.
-8. In the menu bar app's settings, disconnect from `localhost` and enter the hosted address with a new key made there.
+6. Before the first deploy, send your progress as below, so nobody else can take the only account. To start fresh instead, deploy and **register right away** at `https://your-app/register`.
+7. Deploy. In the menu bar app's settings, disconnect from `localhost` and enter the hosted address. Your existing key works there if you sent your progress.
 
 Password reset emails need a mail service. Until you set the `MAIL_` variables, they only appear in the logs.
 
-To use MySQL instead, change `database-postgres` to `database-mysql` in `Cargo.toml` before you deploy.
+### Send your progress from your Mac
 
-### Bring your progress from your Mac
-
-Do this instead of registering, while the hosted copy has no account. Turn on the database's public endpoint in Cloud, copy its connection URL, and run this on your Mac:
+This replaces whatever the hosted copy has, so do it before the first deploy. Put the four `VOCAB_BUCKET` values in your shell, then run:
 
 ```sh
-DB_CONNECTION=pgsql DATABASE_URL="<the connection URL>" cargo run -- vocab:import database/vocab.sqlite
+export DATABASE_URL="sqlite:///tmp/vocab-hosted.sqlite?mode=rwc"
+cargo run -- migrate
+cargo run -- vocab:import database/vocab.sqlite
+FILESYSTEM_DISK=bucket cargo run -- snapshot:save
 ```
 
-Turn the public endpoint off again afterwards. Your password and keys work on the hosted copy too. Connect the Grok webhook again there.
+### Go back to an earlier day
+
+Download `daily/<date>.sqlite` from the bucket and upload it as `vocab.sqlite`, then redeploy.
 
 ## Connect Grok Bot
 
@@ -150,9 +152,17 @@ Turn the public endpoint off again afterwards. Your password and keys work on th
 
 3. Choose **Add plugin**, then send the bot this message:
 
-   > Before writing my daily vocab list, call get-progress in Vocab. Then send the list with add-terms, with a weak_prompt and two situations for each term. Add a picture for any term I could see, such as UI, shaders or 3D.
+   > Before writing my daily vocab list, call get-progress in Vocab. Then send the list with add-terms, with a weak_prompt and two situations for each term. For any term I could see, such as UI, shaders or 3D, generate an image and send it with add-image.
 
 4. To check it, ask: "Send me two words about shaders in Vocab." They should appear in your **Inbox**.
+
+### Let it make images
+
+Grok can generate an image for each word you could see. It asks Vocab for a link with the `add-image` tool, which works for 30 minutes, and uploads the file to it. The image then replaces the drawing. For words you already have, send the bot this message:
+
+> Call get-progress in Vocab. For each term under needs_image, generate a landscape image that shows what the term means at a glance, with no words in it. Then call add-image and upload the file to the link it gives you.
+
+Images are PNG, JPEG or WebP, up to 4 MB, and are stored in the bucket.
 
 ### Ask it for more from the app
 
@@ -166,7 +176,7 @@ Before Grok is connected, you can paste one of its lists into the Inbox.
 
 ## Connect Claude and Claude Duet
 
-This is optional, and works alongside Grok. Claude gets the same three tools: read your progress, send words to your inbox, and log a word you used.
+This is optional, and works alongside Grok. Claude gets the same tools: read your progress, send words to your inbox, add images, and log a word you used.
 
 1. In the hosted web app, open **Settings**, then **Connections**, and choose **Create a Claude key**.
 2. On claude.ai, open the [connectors page](https://claude.ai/customize/connectors), choose **+ Add**, then **Add custom connector**. Enter `https://your-app/mcp` and continue.

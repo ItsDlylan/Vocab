@@ -1,7 +1,7 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
-use crate::http::middleware::HandleInertiaRequests;
+use crate::http::middleware::{HandleInertiaRequests, keep_snapshot};
 use crate::models::User;
 use crate::routes;
 
@@ -21,6 +21,7 @@ pub fn configure() -> ApplicationBuilder {
                 .health("/up");
         })
         .with_middleware(|middleware, _| {
+            middleware.append(keep_snapshot);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
             });

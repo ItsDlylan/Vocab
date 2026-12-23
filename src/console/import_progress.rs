@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use laravel::config::database::ConnectionConfig;
 use laravel::console::{Console, command};
@@ -47,13 +47,21 @@ pub async fn import_progress(
         ));
     }
 
-    let path = path.canonicalize()?;
-    database.add_connection(
-        SOURCE,
-        ConnectionConfig::new(format!("sqlite://{}?mode=ro", path.display())),
-    );
-    let old = db::using_connection(SOURCE, read()).await;
+    let copy = copy_of(&path, &database).await?;
+    database.add_connection(SOURCE, ConnectionConfig::new(format!("sqlite://{}", copy.display())));
+    let old = db::using_connection(SOURCE, async {
+        // Databases from before generated images lack this column.
+        let images = db::query!("SELECT COUNT(*) FROM pragma_table_info('terms') WHERE name = 'image'").scalar::<i64>();
+        if images.await? == Some(0) {
+            db::query!("ALTER TABLE terms ADD COLUMN image TEXT")
+                .statement()
+                .await?;
+        }
+        read().await
+    })
+    .await;
     database.remove_connection(SOURCE);
+    std::fs::remove_file(&copy)?;
     let old = old?;
     let [account] = old.users.as_slice() else {
         return Err(laravel::Error::msg(format!(
@@ -72,6 +80,21 @@ pub async fn import_progress(
     ));
 
     Ok(())
+}
+
+/// The original stays untouched, even if it is open in a running server.
+async fn copy_of(path: &Path, database: &DatabaseManager) -> laravel::Result<PathBuf> {
+    let original = database.connect(ConnectionConfig::new(format!(
+        "sqlite://{}?mode=ro",
+        path.canonicalize()?.display()
+    )))?;
+    let copy = std::env::temp_dir().join(format!("vocab-import-{}.sqlite", laravel::str::random(12)));
+    let target = copy.display().to_string();
+    db::query!(original.outside_transaction(), "VACUUM INTO {target}")
+        .statement()
+        .await?;
+
+    Ok(copy)
 }
 
 async fn read() -> laravel::Result<Old> {

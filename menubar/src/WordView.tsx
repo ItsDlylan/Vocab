@@ -1,4 +1,4 @@
-import { type Word, describeTrial, drawingUrl } from "../../resources/js/lib/study";
+import { type Word, describeTrial, pictureUrl } from "../../resources/js/lib/study";
 import { Example } from "./Example";
 
 /** Everything about a word you have studied. */
@@ -14,9 +14,9 @@ export function WordView({ word, onTest, onUse, onClose }: { word: Word; onTest:
       <section className="entry answer">
         <h1 className={word.term.length > 14 ? "long" : undefined}>{word.term}</h1>
         <p className="definition">{word.definition}</p>
-        {word.picture && (
+        {pictureUrl(word) && (
           <figure>
-            <img src={drawingUrl(word.picture)} alt={`Drawing of ${word.term}`} />
+            <img src={pictureUrl(word)!} alt={`Picture of ${word.term}`} />
             {word.picture_note && <figcaption>{word.picture_note}</figcaption>}
           </figure>
         )}
