@@ -1,5 +1,6 @@
 //! What the menu bar app remembers on this Mac. Words and progress live on the server.
 
+use crate::{daily, logins};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -14,11 +15,18 @@ pub struct Config {
     pub key: String,
     /// Hours between reminders; 0 turns them off.
     pub reminder_hours: i64,
-    pub word_in_menu_bar: bool,
+    /// Show how many cards are due beside the icon.
+    #[serde(alias = "word_in_menu_bar")]
+    pub due_in_menu_bar: bool,
     /// Project folders added by hand; AgentCanvas workspaces are read from AgentCanvas.
     pub projects: Vec<String>,
     /// The project used last.
     pub project: String,
+    /// Whether to look for a place to use a word in that project every day.
+    pub daily: bool,
+    pub check: daily::Progress,
+    /// Folders whose projects use another Claude login.
+    pub logins: Vec<logins::Rule>,
     /// Unix seconds.
     pub last_reminder: i64,
     #[serde(skip)]
@@ -31,9 +39,12 @@ impl Default for Config {
             server: String::new(),
             key: String::new(),
             reminder_hours: 2,
-            word_in_menu_bar: true,
+            due_in_menu_bar: true,
             projects: Vec::new(),
             project: String::new(),
+            daily: true,
+            check: daily::Progress::default(),
+            logins: Vec::new(),
             last_reminder: 0,
             path: PathBuf::new(),
         }
@@ -67,6 +78,10 @@ impl Config {
 
     pub fn connected(&self) -> bool {
         !self.server.is_empty()
+    }
+
+    pub fn login_for(&self, project: &str) -> Option<PathBuf> {
+        logins::pick(&self.logins, Path::new(project))
     }
 
     /// Reminders go out between 9:00 and 20:59, `hour` being the local hour.

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { splitAtTerm } from "../../resources/js/lib/study";
+import type { Word } from "../../resources/js/lib/study";
 import * as api from "./api";
+import { Fit, FitActions } from "./Fit";
 
 interface Props {
-  term: api.TermInfo;
+  term: Word;
   onClose: () => void;
   onUsed: (prompt: string) => Promise<void>;
 }
@@ -15,8 +16,6 @@ export function UseIt({ term, onClose, onUsed }: Props) {
   const [advice, setAdvice] = useState<api.Advice | null>(null);
   const [looking, setLooking] = useState(false);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [used, setUsed] = useState(false);
 
   const load = (from: Promise<api.Projects>) =>
     from.then(
@@ -39,8 +38,6 @@ export function UseIt({ term, onClose, onUsed }: Props) {
     setAdvice(null);
     try {
       setAdvice(await api.findUse(project, term));
-      setCopied(false);
-      setUsed(false);
     } catch (e) {
       if (e !== "Stopped.") setError(String(e));
     } finally {
@@ -49,7 +46,7 @@ export function UseIt({ term, onClose, onUsed }: Props) {
   };
 
   const good = advice?.good_fit;
-  const [before, match, after] = good ? splitAtTerm(good.prompt, term.term) : ["", "", ""];
+  const login = projects?.all.find((p) => p.path === project)?.login;
 
   return (
     <main className="panel">
@@ -80,6 +77,7 @@ export function UseIt({ term, onClose, onUsed }: Props) {
                 </select>
               </label>
             )}
+            {login && <p className="note">Uses your {login} login.</p>}
             {!looking && (
               <button className="link add" onClick={() => load(api.addProject())}>
                 Add a folder
@@ -103,21 +101,18 @@ export function UseIt({ term, onClose, onUsed }: Props) {
           <div className="answer">
             <h2>Good fit</h2>
             {good ? (
-              <>
-                <p className="place">{good.where}</p>
-                <p>{good.why}</p>
-                <p className="try">
-                  {before}
-                  {match && <mark>{match}</mark>}
-                  {after}
-                </p>
-              </>
+              <Fit term={term.term} place={good.where} why={good.why} prompt={good.prompt} />
             ) : (
               <p>Nothing in this project truly needs it right now. That's worth knowing too.</p>
             )}
             <h2>Not here</h2>
             <p className="place">{advice.poor_fit.where}</p>
             <p>{advice.poor_fit.why}</p>
+            {advice.unsaved && (
+              <p className="error" role="alert">
+                This wasn't saved to your library. {advice.unsaved}
+              </p>
+            )}
           </div>
         )}
       </section>
@@ -126,30 +121,7 @@ export function UseIt({ term, onClose, onUsed }: Props) {
         {looking ? (
           <button onClick={() => api.cancelFind()}>Stop</button>
         ) : good ? (
-          <>
-            <button
-              onClick={() =>
-                navigator.clipboard.writeText(good.prompt).then(
-                  () => setCopied(true),
-                  () => setError("Couldn't copy. Select the prompt and copy it instead."),
-                )
-              }
-            >
-              {copied ? "Copied" : "Copy prompt"}
-            </button>
-            <button
-              className="primary"
-              disabled={used}
-              onClick={() =>
-                onUsed(good.prompt).then(
-                  () => setUsed(true),
-                  (e) => setError(String(e)),
-                )
-              }
-            >
-              {used ? "Saved to your streak" : "I used it"}
-            </button>
-          </>
+          <FitActions prompt={good.prompt} onUsed={() => onUsed(good.prompt)} onError={setError} />
         ) : advice ? (
           <button onClick={() => setAdvice(null)}>Try another project</button>
         ) : (

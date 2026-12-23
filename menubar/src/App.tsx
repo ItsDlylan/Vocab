@@ -1,24 +1,32 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Snapshot, days, fromNow } from "../../resources/js/lib/study";
+import { type Snapshot, type Suggestion, type Word, fromNow } from "../../resources/js/lib/study";
 import * as api from "./api";
 import { AskGrok } from "./AskGrok";
 import { CardView } from "./CardView";
 import { Connect } from "./Connect";
+import { DailyFind } from "./Fit";
+import { PointsBar } from "./PointsBar";
 import { SettingsView } from "./SettingsView";
+import { SteerView, TrialView } from "./TrialView";
 import { UseIt } from "./UseIt";
+import { WordView } from "./WordView";
+
+/** A screen opened over the main one. */
+type Screen = { name: "settings" } | { name: "find"; found: Suggestion } | { name: "word" | "test" | "use" | "steer"; word: Word };
 
 export function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [server, setServer] = useState<string | null>(null);
-  const [using, setUsing] = useState<api.TermInfo | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
+  const [screen, setScreen] = useState<Screen | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Counts cards shown, so the same word coming back starts fresh. */
+  const [turn, setTurn] = useState(0);
   const working = useRef(false);
   const midAnswer = useRef(false);
   const away = useRef(false);
-  away.current = using !== null;
+  away.current = screen !== null;
 
   const run = useCallback(async (action: () => Promise<Snapshot>) => {
     if (working.current) return;
@@ -26,6 +34,8 @@ export function App() {
     setBusy(true);
     try {
       setSnap(await action());
+      setTurn((t) => t + 1);
+      midAnswer.current = false;
       setError("");
     } catch (e) {
       setError(String(e));
@@ -34,6 +44,11 @@ export function App() {
       setBusy(false);
     }
   }, []);
+
+  /** Pick up what is due now, unless you are in the middle of something. */
+  const refresh = useCallback(() => {
+    if (!midAnswer.current && !away.current) void run(() => api.getSnapshot());
+  }, [run]);
 
   useEffect(() => {
     api.getSettings().then(
@@ -44,56 +59,65 @@ export function App() {
 
   useEffect(() => {
     if (!server) return;
-    run(() => api.getSnapshot());
-    // Pick up what is due now, unless you are in the middle of a card.
-    const stop = listen("panel-opened", () => {
-      if (!midAnswer.current && !away.current) run(() => api.getSnapshot());
-    });
-    return () => void stop.then((off) => off());
-  }, [server, run]);
+    refresh();
+    const stops = [listen("panel-opened", refresh), listen("suggestion", refresh)];
+    return () => stops.forEach((stop) => void stop.then((off) => off()));
+  }, [server, refresh]);
 
   const waiting = snap?.grok.last?.state === "waiting";
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(() => {
-      if (!midAnswer.current && !away.current) run(() => api.getSnapshot());
-    }, 20_000);
+    const timer = setInterval(refresh, 20_000);
     return () => clearInterval(timer);
-  }, [waiting, run]);
+  }, [waiting, refresh]);
+
+  const close = useCallback(() => {
+    setScreen(null);
+    // Bring in anything that screen saved. A card left halfway may already be answered.
+    void run(() => api.getSnapshot());
+  }, [run]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (showSettings) setShowSettings(false);
-      else if (away.current) setUsing(null);
-      else api.hidePanel();
+      if (screen) close();
+      else void api.hidePanel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showSettings]);
+  }, [screen, close]);
 
-  if (using) {
-    return (
-      <UseIt
-        term={using}
-        onClose={() => setUsing(null)}
-        onUsed={async (prompt) => setSnap(await api.markUsed(using.id, prompt))}
-      />
-    );
-  }
-
-  if (showSettings) {
-    return (
-      <SettingsView
-        onClose={() => setShowSettings(false)}
-        onDisconnect={() => {
-          setServer("");
-          setSnap(null);
-          setError("");
-          setShowSettings(false);
-        }}
-      />
-    );
+  switch (screen?.name) {
+    case "settings":
+      return (
+        <SettingsView
+          onClose={close}
+          onDisconnect={() => {
+            setServer("");
+            setSnap(null);
+            setError("");
+            setScreen(null);
+          }}
+        />
+      );
+    case "find": {
+      const { found } = screen;
+      return <DailyFind found={found} onClose={close} onUsed={async () => setSnap(await api.markUsed(found.term_id, found.prompt))} />;
+    }
+    case "word": {
+      const { word } = screen;
+      return (
+        <WordView word={word} onTest={() => setScreen({ name: "test", word })} onUse={() => setScreen({ name: "use", word })} onClose={close} />
+      );
+    }
+    case "test":
+      return <TrialView word={screen.word} onClose={close} />;
+    case "steer":
+      return <SteerView word={screen.word} onClose={close} />;
+    case "use": {
+      const { word } = screen;
+      return <UseIt term={word} onClose={close} onUsed={async (prompt) => setSnap(await api.markUsed(word.id, prompt))} />;
+    }
   }
 
   if (server === "") {
@@ -108,13 +132,12 @@ export function App() {
   }
 
   const card = snap?.card;
-  const used = card && snap.recent.find((t) => !t.used_today);
 
   return (
     <main className="panel">
       <header>
-        <span className="count">{snap && `${snap.learned} of ${snap.total} learned, ${days(snap.streak)} streak`}</span>
-        <button className="quiet" onClick={() => setShowSettings(true)}>
+        {snap ? <PointsBar {...snap} /> : <span />}
+        <button className="quiet" onClick={() => setScreen({ name: "settings" })}>
           Settings
         </button>
       </header>
@@ -130,15 +153,10 @@ export function App() {
 
       {card && (
         <CardView
-          key={`${card.id}-${card.mode}`}
+          key={`${card.id}-${turn}`}
           card={card}
-          busy={busy}
-          onUse={() => setUsing(card)}
-          onProgress={(active) => (midAnswer.current = active)}
-          onAnswer={(knew) => {
-            midAnswer.current = false;
-            run(() => api.review(card.id, knew));
-          }}
+          onStart={() => (midAnswer.current = true)}
+          onNext={() => run(() => api.getSnapshot())}
         />
       )}
 
@@ -148,23 +166,31 @@ export function App() {
             <h1>Caught up</h1>
             <p className="definition">
               {snap.next_due && `Your next review is ${fromNow(snap.next_due)}. `}
+              {snap.paused && snap.started < snap.total && "New words are waiting until you have fewer reviews. "}
               {snap.inbox > 0 && `${snap.inbox} new ${snap.inbox === 1 ? "word is" : "words are"} waiting in your inbox.`}
             </p>
+            {(snap.round || snap.suggestion) && (
+              <div className="actions">
+                {snap.round && (
+                  <button onClick={() => setScreen({ name: "steer", word: snap.round! })}>Steer Claude with "{snap.round.term}"</button>
+                )}
+                {snap.suggestion && (
+                  <button onClick={() => setScreen({ name: "find", found: snap.suggestion! })}>
+                    Use "{snap.suggestion.term}" in {snap.suggestion.project}
+                  </button>
+                )}
+              </div>
+            )}
             <AskGrok grok={snap.grok} busy={busy} onAsk={(topic) => run(() => api.ask(topic, 10))} />
             {snap.recent.length > 0 && (
               <>
-                <h2>Used one today?</h2>
+                <h2>Studied lately</h2>
                 <ul className="recent">
-                  {snap.recent.map((term) => (
-                    <li key={term.id}>
-                      <span>{term.term}</span>
-                      {term.used_today ? (
-                        <span className="count">Used today</span>
-                      ) : (
-                        <button className="link" disabled={busy} onClick={() => run(() => api.markUsed(term.id))}>
-                          Used it
-                        </button>
-                      )}
+                  {snap.recent.map((word) => (
+                    <li key={word.id}>
+                      <button className="link" onClick={() => setScreen({ name: "word", word })}>
+                        {word.term}
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -180,15 +206,6 @@ export function App() {
             )}
           </footer>
         </>
-      )}
-
-      {used && (
-        <p className="nudge">
-          Used "{used.term}" today?{" "}
-          <button className="link" disabled={busy} onClick={() => run(() => api.markUsed(used.id))}>
-            Used it
-          </button>
-        </p>
       )}
     </main>
   );

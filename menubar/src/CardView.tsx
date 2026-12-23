@@ -1,120 +1,191 @@
-import { useEffect, useState } from "react";
-import { type Card, splitAtTerm } from "../../resources/js/lib/study";
+import { type FormEvent, useState } from "react";
+import { type Answered, type Card, type Hint, cueTitle, drawingUrl, hintText, verdict } from "../../resources/js/lib/study";
+import * as api from "./api";
+import { Example } from "./Example";
 
 interface Props {
   card: Card;
-  busy: boolean;
-  /** Look for a place to use the term in a project. */
-  onUse: () => void;
-  onProgress: (active: boolean) => void;
-  onAnswer: (knew: boolean) => void;
+  /** Called once something is typed or answered, so the panel doesn't swap the card. */
+  onStart: () => void;
+  onNext: () => void;
 }
 
-export function CardView({ card, busy, onUse, onProgress, onAnswer }: Props) {
-  const [revealed, setRevealed] = useState(card.mode === "new");
-  const [picked, setPicked] = useState<string | null>(null);
-  const [before, match, after] = splitAtTerm(card.prompt, card.term);
-  const isNew = card.mode === "new";
-  const naming = card.mode === "name" && !revealed;
+/** Name the word from a problem, write a prompt with it, then see the example. */
+export function CardView({ card, onStart, onNext }: Props) {
+  const [text, setText] = useState("");
+  const [hint, setHint] = useState<Hint | null>(null);
+  const [answered, setAnswered] = useState<Answered | null>(null);
+  const [mine, setMine] = useState("");
+  const [compared, setCompared] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  const reveal = (choice: string | null = null) => {
-    setPicked(choice);
-    setRevealed(true);
-    onProgress(true);
+  const send = async (work: () => Promise<void>) => {
+    onStart();
+    setBusy(true);
+    setError("");
+    await work().catch((e) => setError(String(e)));
+    setBusy(false);
   };
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || busy) return;
-      const number = Number(e.key);
-      if (naming) {
-        const choice = card.choices[number - 1];
-        if (choice) reveal(choice);
-      } else if (e.key === " " && !(e.target instanceof HTMLButtonElement)) {
-        e.preventDefault();
-        if (!revealed) reveal();
-        else if (picked) onAnswer(picked === card.term);
-      } else if (revealed && !picked && (number === 1 || number === 2)) {
-        onAnswer(number === 2);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+  const answer = (said: string) =>
+    send(async () => {
+      const result = await api.answer(card.id, said, hint !== null);
+      if (result.result === "alternative") {
+        setHint(result);
+        setText("");
+      } else setAnswered(result);
+    });
 
-  if (naming) {
+  const compare = (e: FormEvent) => {
+    e.preventDefault();
+    void send(async () => {
+      await api.practice(card.id, mine.trim());
+      setCompared(true);
+    });
+  };
+
+  const problem = error && (
+    <p className="error" role="alert">
+      {error}
+    </p>
+  );
+
+  if (!answered) {
     return (
-      <section className="entry">
-        <h2 className="meta">Name that term</h2>
-        <p className="clue">{card.definition}</p>
-        <div className="choices">
-          {card.choices.map((choice, i) => (
-            <button key={choice} onClick={() => reveal(choice)}>
-              {choice} <kbd>{i + 1}</kbd>
-            </button>
-          ))}
-        </div>
-      </section>
+      <form
+        className="card"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim()) void answer(text.trim());
+        }}
+      >
+        <section className="entry">
+          <h1 className="meta plain">
+            <label htmlFor="answer">{cueTitle(card)}</label>
+          </h1>
+          <p className="clue">{card.cue.text}</p>
+          {hint && (
+            <p className="hinted" role="status">
+              {hintText(hint)}
+            </p>
+          )}
+          <input
+            id="answer"
+            className="typed"
+            key={hint ? "hinted" : "first"}
+            autoFocus
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={200}
+            placeholder="Type the word or phrase"
+            value={text}
+            onChange={(e) => {
+              onStart();
+              setText(e.target.value);
+            }}
+          />
+          {problem}
+        </section>
+        <footer>
+          <button type="button" disabled={busy} onClick={() => answer("")}>
+            {card.is_new ? "Show me" : "I don't remember"}
+          </button>
+          <button className="primary" disabled={busy || !text.trim()}>
+            Check
+          </button>
+        </footer>
+      </form>
+    );
+  }
+
+  const { term, earned, mixed_up } = answered;
+  const writing = answered.write && !compared;
+  const own = mine.trim();
+  const top = (
+    <>
+      <p className="verdict" role="status">
+        {verdict(answered)}
+        {earned > 0 && <b className="earned">+{earned} points</b>}
+      </p>
+      <h1 className={term.term.length > 14 ? "long" : undefined}>{term.term}</h1>
+      <p className="definition">{term.definition}</p>
+      {mixed_up && (
+        <p className="definition">
+          You wrote <b>{mixed_up.term}</b>, which is different: {mixed_up.definition}
+        </p>
+      )}
+      {term.picture && (
+        <figure>
+          <img src={drawingUrl(term.picture)} alt={`Drawing of ${term.term}`} />
+          {term.picture_note && <figcaption>{term.picture_note}</figcaption>}
+        </figure>
+      )}
+    </>
+  );
+
+  if (writing) {
+    return (
+      <form className="card" onSubmit={compare}>
+        <section className="entry">
+          {top}
+          <div className="write">
+            <p className="weak">{card.cue.text}</p>
+            <label htmlFor="mine">Write the prompt you would send</label>
+            <textarea id="mine" autoFocus rows={3} maxLength={5000} value={mine} onChange={(e) => setMine(e.target.value)} />
+          </div>
+          {problem}
+        </section>
+        <footer>
+          <button type="button" onClick={() => setCompared(true)}>
+            Skip
+          </button>
+          <button className="primary" disabled={busy || !own}>
+            Compare
+          </button>
+        </footer>
+      </form>
     );
   }
 
   return (
     <>
-      <section className="entry">
-        {picked && (
-          <p className="verdict" role="status">
-            {picked === card.term ? "Right." : `Not quite. You picked "${picked}".`}
-          </p>
-        )}
-        <h1 className={card.term.length > 14 ? "long" : undefined}>{card.term}</h1>
-        <p className="meta">
-          {isNew && "New. "}
-          {card.category ?? card.topic}
-        </p>
-        {revealed ? (
-          <div className="answer">
-            <p className="definition">{card.definition}</p>
-            <dl>
-              {card.weak_prompt && (
-                <>
-                  <dt>Instead of</dt>
-                  <dd className="weak">{card.weak_prompt}</dd>
-                </>
-              )}
-              <dt>{card.weak_prompt ? "Say" : "In a prompt"}</dt>
+      <section className="entry answer">
+        {top}
+        <dl>
+          {own && (
+            <>
+              <dt>Yours</dt>
               <dd>
-                {before}
-                {match && <mark>{match}</mark>}
-                {after}
+                <Example prompt={own} term={term.term} />
               </dd>
-            </dl>
-            <button className="link" onClick={onUse}>
-              Use it in a project
-            </button>
+            </>
+          )}
+          {!own && term.weak_prompt && (
+            <>
+              <dt>Instead of</dt>
+              <dd className="weak">{term.weak_prompt}</dd>
+            </>
+          )}
+          <dt>{!own && term.weak_prompt ? "Say" : "An example"}</dt>
+          <dd>
+            <Example prompt={term.prompt} term={term.term} />
+          </dd>
+        </dl>
+        {own && <p>Does yours say where to apply it, what to leave alone, and how to tell that it worked?</p>}
+        {term.effect && (
+          <div className="effect">
+            <p className="meta">What it gets the model to do</p>
+            <p>{term.effect}</p>
           </div>
-        ) : (
-          <p className="hint">Say what it means, then check yourself.</p>
         )}
       </section>
       <footer>
-        {!revealed ? (
-          <button className="primary" onClick={() => reveal()}>
-            Show meaning <kbd>space</kbd>
-          </button>
-        ) : picked ? (
-          <button className="primary" disabled={busy} onClick={() => onAnswer(picked === card.term)}>
-            Next <kbd>space</kbd>
-          </button>
-        ) : (
-          <>
-            <button disabled={busy} onClick={() => onAnswer(false)}>
-              {isNew ? "New to me" : "Still learning"} <kbd>1</kbd>
-            </button>
-            <button className="primary" disabled={busy} onClick={() => onAnswer(true)}>
-              {isNew ? "I know it" : "Knew it"} <kbd>2</kbd>
-            </button>
-          </>
-        )}
+        <button className="primary" autoFocus onClick={onNext}>
+          Next
+        </button>
       </footer>
     </>
   );

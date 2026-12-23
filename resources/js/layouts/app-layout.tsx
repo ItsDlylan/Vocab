@@ -12,6 +12,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     const links = [
         { title: 'Today', url: '/today' },
         { title: 'Library', url: '/library' },
+        { title: 'Progress', url: '/progress' },
         { title: 'Inbox', url: '/inbox', count: page.props.inboxCount },
         { title: 'Settings', url: '/settings/connections', match: '/settings' },
     ];

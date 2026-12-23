@@ -5,9 +5,18 @@ import { type GrokStatus, describeRequest } from '@/lib/study';
 import { Link, router, useForm } from '@inertiajs/react';
 import { useEffect } from 'react';
 
+interface Props {
+    grok: GrokStatus;
+    /** Topics to offer while typing one. */
+    topics?: string[];
+    /** Ask about this topic only, without a field for it. */
+    about?: string;
+}
+
 /** Request words from the Grok bot, and watch for them to arrive. */
-export function AskGrok({ grok, topics }: { grok: GrokStatus; topics: string[] }) {
+export function AskGrok({ grok, topics = [], about }: Props) {
     const form = useForm({ topic: '', count: 10 });
+    form.transform((data) => ({ ...data, topic: about ?? data.topic }));
     const waiting = grok.last?.state === 'waiting';
 
     useEffect(() => {
@@ -38,21 +47,26 @@ export function AskGrok({ grok, topics }: { grok: GrokStatus; topics: string[] }
                         form.post('/inbox/ask', { preserveScroll: true, onSuccess: () => form.reset() });
                     }}
                 >
-                    <label className="min-w-0 flex-1 basis-60 text-sm font-medium">
-                        Topic <span className="text-muted-foreground font-normal">(leave empty and Grok picks)</span>
-                        <Input
-                            list="known-topics"
-                            maxLength={120}
-                            className="bg-card mt-1"
-                            value={form.data.topic}
-                            onChange={(e) => form.setData('topic', e.target.value)}
-                        />
-                    </label>
-                    <datalist id="known-topics">
-                        {topics.map((topic) => (
-                            <option key={topic} value={topic} />
-                        ))}
-                    </datalist>
+                    {about === undefined && (
+                        <>
+                            {' '}
+                            <label className="min-w-0 flex-1 basis-60 text-sm font-medium">
+                                Topic <span className="text-muted-foreground font-normal">(leave empty and Grok picks)</span>
+                                <Input
+                                    list="known-topics"
+                                    maxLength={120}
+                                    className="bg-card mt-1"
+                                    value={form.data.topic}
+                                    onChange={(e) => form.setData('topic', e.target.value)}
+                                />
+                            </label>
+                            <datalist id="known-topics">
+                                {topics.map((topic) => (
+                                    <option key={topic} value={topic} />
+                                ))}
+                            </datalist>
+                        </>
+                    )}
                     <label className="text-sm font-medium">
                         Words
                         <select
@@ -65,7 +79,7 @@ export function AskGrok({ grok, topics }: { grok: GrokStatus; topics: string[] }
                             ))}
                         </select>
                     </label>
-                    <Button disabled={form.processing}>{form.processing ? 'Asking' : 'Ask Grok'}</Button>
+                    <Button disabled={form.processing}>{form.processing ? 'Asking' : about ? `Ask Grok about ${about}` : 'Ask Grok'}</Button>
                 </form>
             )}
             <InputError message={(form.errors as Record<string, string>).grok ?? form.errors.topic} className="mt-2" />

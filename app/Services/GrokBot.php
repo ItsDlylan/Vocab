@@ -61,12 +61,10 @@ class GrokBot
         return $request;
     }
 
-    /** Close the request that a list answers. Without an id, assume the one being waited on. */
+    /** Close the request that a list answers. A list without an id is the bot's own, such as the daily one. */
     public function answered(User $user, ?int $requestId, int $added): void
     {
-        $request = $requestId
-            ? $user->wordRequests()->find($requestId)
-            : $user->wordRequests()->waiting()->latest('id')->first();
+        $request = $requestId ? $user->wordRequests()->find($requestId) : null;
 
         $request?->update(['answered_at' => now(), 'added' => ($request->added ?? 0) + $added]);
     }
@@ -94,7 +92,7 @@ class GrokBot
             : 'on a topic you choose from their progress';
 
         return "Vocab's owner wants {$request->count} new terms {$about}. In the Vocab connector, call get-progress first and avoid every term it lists. ".
-            "Then call add-terms once with request_id {$request->id}. Give every term a definition, an example prompt and a weak_prompt, and a source where you have one.";
+            "Then call add-terms once with request_id {$request->id}, under the matching name from its topics list if there is one. Give every term a definition, an effect, two situations, an example prompt and a weak_prompt, a picture if the term is something you can see, and a source where you have one.";
     }
 
     private function fail(string $message): never
