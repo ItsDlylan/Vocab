@@ -58,10 +58,31 @@ class StudyTest extends TestCase
         foreach ([1, 2, 3, 4, 5, 5] as $level) {
             $this->study->review($term, true);
             $this->assertSame($level, $term->level);
+            $this->travel(30)->days();
         }
         $this->assertSame(1, $this->study->snapshot($this->user)['learned']);
         $this->study->review($term, false);
         $this->assertSame(0, $term->level);
+    }
+
+    public function test_a_repeated_answer_counts_once(): void
+    {
+        $term = $this->current();
+        $stale = $term->fresh(); // The same card, open on another screen.
+
+        $this->study->review($term, true, 'Mine');
+        $this->study->review($stale, true, 'Mine');
+        $this->assertSame(1, $term->fresh()->level);
+        $this->assertSame(1, $term->uses()->count());
+
+        $this->study->review($stale, false, 'Another'); // Too late to count, but the writing is kept.
+        $this->assertSame(1, $term->fresh()->level);
+        $this->assertSame(2, $term->uses()->count());
+
+        $this->travel(1)->days();
+        $this->study->review($term, true, 'Mine');
+        $this->assertSame(2, $term->fresh()->level);
+        $this->assertSame(3, $term->uses()->count());
     }
 
     public function test_new_words_stop_at_the_daily_limit_and_resume_at_local_midnight(): void

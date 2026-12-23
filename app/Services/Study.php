@@ -36,6 +36,7 @@ class Study
         ];
     }
 
+    /** Record an answer. A repeat, such as a retry or the same card left open elsewhere, doesn't count again. */
     public function review(Term $term, bool $knew, ?string $practice = null): void
     {
         $intervals = config('vocab.intervals');
@@ -45,14 +46,20 @@ class Study
             default => min($term->level + 1, count($intervals) - 1),
         };
 
-        $term->update([
-            'level' => $level,
-            'due_at' => now()->addMinutes($intervals[$level]),
-            'introduced_at' => $term->introduced_at ?? now(),
-            'reviewed_at' => now(),
-        ]);
+        // One query, so two answers arriving together can't both count.
+        $counted = Term::whereKey($term->id)
+            ->where(fn ($q) => $q->whereNull('due_at')->orWhere('due_at', '<=', now()))
+            ->update([
+                'level' => $level,
+                'due_at' => now()->addMinutes($intervals[$level]),
+                'introduced_at' => $term->introduced_at ?? now(),
+                'reviewed_at' => now(),
+            ]);
+        $term->refresh();
 
-        if (filled($practice)) {
+        // Keep a prompt written on a stale card, but not a resent copy.
+        $resent = fn () => $term->uses()->where(['kind' => TermUse::PRACTICE, 'body' => $practice])->exists();
+        if (filled($practice) && ($counted || ! $resent())) {
             $this->logUse($term, TermUse::PRACTICE, $practice);
         }
     }

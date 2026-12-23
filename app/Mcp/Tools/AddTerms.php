@@ -32,7 +32,7 @@ class AddTerms extends Tool
     {
         return [
             'topic' => $schema->string()->description('What the list is about, such as "Video editing".')->required(),
-            'request_id' => $schema->integer()->description('The request_id from the webhook, if this list answers one.'),
+            'request_id' => $schema->integer()->description('Required when this list answers a webhook request: the request_id it came with. Leave it out for your own daily lists.'),
             'terms' => $schema->array()->min(1)->max(50)->required()->items($schema->object([
                 'term' => $schema->string()->description('The word or phrase, without formatting.')->required(),
                 'definition' => $schema->string()->description('One or two plain sentences.')->required(),

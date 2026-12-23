@@ -69,14 +69,15 @@ class AskGrokTest extends TestCase
         $this->assertSame(1, $request->fresh()->added);
     }
 
-    public function test_an_answer_without_an_id_counts_for_the_waiting_request(): void
+    public function test_a_daily_list_leaves_the_waiting_request_open(): void
     {
         $this->connect();
         Http::fake([self::URL => Http::response()]);
         $this->post('/inbox/ask', ['count' => 5]);
 
         VocabServer::actingAs($this->user)->tool(AddTerms::class, ['topic' => 'T', 'terms' => [self::TERM]])->assertOk();
-        $this->assertSame('answered', $this->state());
+        $this->assertSame(1, $this->user->terms()->count());
+        $this->assertSame('waiting', $this->state());
     }
 
     public function test_a_silent_bot_can_be_asked_again(): void
