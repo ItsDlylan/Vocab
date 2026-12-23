@@ -7,6 +7,7 @@ pub mod mcp;
 pub mod menubar;
 pub mod profile;
 pub mod today;
+pub mod topics;
 
 use crate::models::{Term, User};
 

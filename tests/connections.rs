@@ -52,7 +52,7 @@ async fn the_grok_and_claude_keys_open_mcp_and_nothing_else(app: Application) ->
         rpc(&app, &key, "tools/list", json!({}))
             .await
             .assert_ok()
-            .assert_json_count_at("result.tools", 4);
+            .assert_json_count_at("result.tools", 5);
         app.get("/api/study").token(&key).await.assert_forbidden();
     }
 

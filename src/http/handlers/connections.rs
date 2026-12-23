@@ -47,7 +47,7 @@ pub async fn index(user: Authenticated<User>, session: Session) -> laravel::Resu
 pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewKey>) -> laravel::Result<Redirect> {
     let (name, ability) = match form.kind.as_str() {
         "menubar" => ("Menu bar app", ApiKey::MENUBAR),
-        // Claude uses the same three tools as Grok.
+        // Claude uses the same tools as Grok.
         "claude" => ("Claude", ApiKey::GROK),
         _ => ("Grok bot", ApiKey::GROK),
     };

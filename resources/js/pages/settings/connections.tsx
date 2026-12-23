@@ -47,8 +47,8 @@ export default function Connections({ keys, newKey, mcpUrl, appUrl, webhookConne
 
                 <section className="space-y-4">
                     <HeadingSmall
-                        title="Ask Grok for words"
-                        description="Lets you request words from the inbox or the menu bar. Set up the Grok bot above first."
+                        title="Ask Grok for words and topics"
+                        description="Lets you request words from the inbox, a topic or the menu bar, and turn a rough idea into a topic. Set up the Grok bot above first."
                     />
                     <Webhook connected={webhookConnected} />
                 </section>

@@ -21,7 +21,7 @@ export function AskGrok({ grok, topics = [], about }: Props) {
 
     useEffect(() => {
         if (!waiting) return;
-        const timer = setInterval(() => router.reload({ only: ['terms', 'grok', 'topics', 'inboxCount'] }), 5000);
+        const timer = setInterval(() => router.reload({ only: ['terms', 'grok', 'topics', 'waiting', 'inboxCount'] }), 5000);
         return () => clearInterval(timer);
     }, [waiting]);
 
@@ -79,7 +79,7 @@ export function AskGrok({ grok, topics = [], about }: Props) {
                             ))}
                         </select>
                     </label>
-                    <Button disabled={form.processing}>{form.processing ? 'Asking' : about ? `Ask Grok about ${about}` : 'Ask Grok'}</Button>
+                    <Button disabled={form.processing}>{form.processing ? 'Asking' : about ? 'Ask Grok for words' : 'Ask Grok'}</Button>
                 </form>
             )}
             <InputError message={(form.errors as Record<string, string>).grok ?? form.errors.topic} className="mt-2" />

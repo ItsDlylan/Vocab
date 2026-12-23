@@ -8,7 +8,7 @@ use laravel::db::{self, DatabaseManager};
 use laravel::model::create;
 use laravel::time::Timestamp;
 
-use crate::models::{ApiKey, Review, Suggestion, Term, TermUse, Trial, User, WordRequest};
+use crate::models::{ApiKey, Review, Suggestion, Term, TermUse, Topic, Trial, User, WordRequest};
 
 const SOURCE: &str = "import";
 
@@ -25,6 +25,7 @@ struct OldKey {
 struct Old {
     users: Vec<User>,
     keys: Vec<OldKey>,
+    topics: Vec<Topic>,
     terms: Vec<Term>,
     uses: Vec<TermUse>,
     reviews: Vec<Review>,
@@ -112,7 +113,18 @@ async fn read() -> laravel::Result<Old> {
     };
     let keys = keys.select_as::<OldKey>().await?;
 
+    // Copies from before topics could be described don't have the table.
+    let described = db::query!("SELECT COUNT(*) FROM sqlite_master WHERE name = 'topics'")
+        .scalar::<i64>()
+        .await?
+        > Some(0);
+
     Ok(Old {
+        topics: if described {
+            Topic::query().order_by(Topic::id).get().await?
+        } else {
+            Vec::new()
+        },
         users: User::query().order_by(User::id).get().await?,
         keys,
         terms: Term::query().order_by(Term::id).get().await?,
@@ -153,6 +165,10 @@ async fn write(old: &Old, account: &User) -> laravel::Result<()> {
     }
     for request in &old.requests {
         copy!(WordRequest, request, user_id: user.id);
+    }
+
+    for topic in &old.topics {
+        copy!(Topic, topic, user_id: user.id);
     }
 
     let mut ids = HashMap::new();

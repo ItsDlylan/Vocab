@@ -67,6 +67,7 @@ async fn progress_can_move_between_two_copies(app: Application) -> laravel::Resu
 
     let user = User::query().first_or_fail().await?;
     assert_eq!((user.points, user.terms().first_or_fail().await?.level), (60, Some(3)));
+    assert_eq!(user.topics().first_or_fail().await?.goal.as_deref(), Some("Good water"));
     app.get("/api/study").token(KEY).await.assert_ok();
     remove(&file);
 

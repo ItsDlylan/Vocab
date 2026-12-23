@@ -20,20 +20,21 @@ pub struct WordRequest {
 
 impl WordRequest {
     pub fn is_waiting() -> Condition {
-        Self::answered_at.is_null() & Self::created_at.gt(Self::late_before())
+        Self::answered_at.is_null() & Self::created_at.gt(late_before())
     }
 
     pub fn state(&self) -> &'static str {
         if self.answered_at.is_some() {
             "answered"
-        } else if self.created_at <= Self::late_before() {
+        } else if self.created_at <= late_before() {
             "late"
         } else {
             "waiting"
         }
     }
+}
 
-    fn late_before() -> Timestamp {
-        laravel::now().timestamp().minus(PATIENCE_MINUTES.minutes())
-    }
+/// The bot has not answered a request made before this in time.
+pub(super) fn late_before() -> Timestamp {
+    laravel::now().timestamp().minus(PATIENCE_MINUTES.minutes())
 }

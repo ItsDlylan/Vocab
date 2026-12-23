@@ -1,7 +1,5 @@
 //! Adds terms to someone's collection, skipping ones they already have.
 
-use std::collections::HashMap;
-
 use include_dir::{Dir, include_dir};
 use laravel::model::{FoundOrCreated, create, update};
 use laravel::prelude::*;
@@ -9,6 +7,7 @@ use serde::Serialize;
 
 use super::drawing::Drawing;
 use super::list_parser::ListedTerm;
+use super::topics;
 use crate::models::{Term, User, squish};
 
 /// The decks and drawings are part of the binary, so a server needs no files beside it.
@@ -85,21 +84,12 @@ pub async fn add(
 ) -> laravel::Result<Added> {
     let mut result = Added::default();
     // "website ui" joins "Website UI" instead of starting a second topic.
-    let known = user
-        .terms()
-        .filter(Term::topic.is_not_null())
-        .pluck(Term::topic)
-        .await?;
-    let mut topics: HashMap<String, String> = known
-        .into_iter()
-        .flatten()
-        .map(|topic| (topic.to_lowercase(), topic))
-        .collect();
+    let mut topics = topics::names(user).await?;
 
     for item in items {
         let name = squish(&item.term);
         let topic = item.topic.as_deref().or(topic).map(squish);
-        let topic = topic.map(|topic| topics.entry(topic.to_lowercase()).or_insert(topic).clone());
+        let topic = topic.map(|topic| topics.entry(Term::key_for(&topic)).or_insert(topic).clone());
 
         let saved = Term::first_or_create(
             Term::user_id.eq(user.id) & Term::key.eq(Term::key_for(&name)),
