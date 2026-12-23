@@ -30,7 +30,7 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
 
-        patch(route('profile.update'));
+        patch('/settings/profile');
     };
 
     return (
@@ -80,7 +80,7 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
                                 <p className="mt-2 text-sm text-neutral-800">
                                     Your email address is unverified.
                                     <Link
-                                        href={route('verification.send')}
+                                        href="/email/verification-notification"
                                         method="post"
                                         as="button"
                                         className="rounded-md text-sm text-neutral-600 underline hover:text-neutral-900 focus:ring-2 focus:ring-offset-2 focus:outline-hidden"

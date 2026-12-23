@@ -38,7 +38,7 @@ export default [
         },
     },
     {
-        ignores: ['menubar', 'public/build', 'vendor', 'node_modules', 'public', 'bootstrap/ssr', 'tailwind.config.js'],
+        ignores: ['menubar', 'public/build', 'node_modules', 'public', 'target'],
     },
     prettier, // Turn off all rules that might conflict with Prettier
 ];
