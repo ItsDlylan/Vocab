@@ -52,10 +52,16 @@ impl Server {
         self.send("POST", &format!("terms/{id}/used"), Some(json!({})))
     }
 
+    /// Ask the Grok bot for words. An empty topic lets it choose.
+    pub fn ask_grok(&self, topic: &str, count: u8) -> Result<Value, String> {
+        self.send("POST", "ask", Some(json!({ "topic": topic, "count": count })))
+    }
+
     fn send(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(15)))
             .max_redirects(0)
+            .http_status_as_error(false)
             .build()
             .into();
         let url = format!("{}/api/{path}", self.url);
@@ -68,12 +74,18 @@ impl Server {
                 .send_json(body),
             _ => agent.get(&url).header("Authorization", &auth).header("Accept", "application/json").call(),
         };
-        let mut response = result.map_err(|e| match e {
-            ureq::Error::StatusCode(401 | 403) => "Vocab didn't accept this key. Create a new one in the web app.".to_string(),
-            ureq::Error::StatusCode(404) => "No Vocab app was found at this address.".to_string(),
-            ureq::Error::StatusCode(code) => format!("The Vocab server had a problem (error {code})."),
-            _ => "Can't reach the Vocab server. Check your connection.".to_string(),
-        })?;
+        let mut response = result.map_err(|_| "Can't reach the Vocab server. Check your connection.".to_string())?;
+        match response.status().as_u16() {
+            200..=299 => {}
+            401 | 403 => return Err("Vocab didn't accept this key. Create a new one in the web app.".into()),
+            404 => return Err("No Vocab app was found at this address.".into()),
+            // Laravel explains validation problems in words meant for people.
+            422 => {
+                let body: Value = response.body_mut().read_json().unwrap_or_default();
+                return Err(body["message"].as_str().unwrap_or("Vocab couldn't accept that.").into());
+            }
+            code => return Err(format!("The Vocab server had a problem (error {code}).")),
+        }
         let value: Value = response
             .body_mut()
             .read_json()
@@ -111,6 +123,7 @@ mod tests {
         assert_ne!(next["card"]["id"], id);
         assert_eq!(server.mark_used(id).unwrap()["recent"][0]["used_today"], true);
         assert!(card(&next).is_some());
+        assert_eq!(server.ask_grok("", 5).unwrap_err(), "Connect the Grok webhook in Settings first.");
 
         let wrong = Server::new(&env("VOCAB_URL"), "wrong").unwrap();
         assert!(wrong.snapshot(false).unwrap_err().contains("didn't accept this key"));

@@ -1,13 +1,13 @@
 import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
-import { type Card, type Snapshot, days, fromNow } from '@/lib/study';
+import { type Card, type Snapshot, days, describeRequest, fromNow } from '@/lib/study';
 import { cn } from '@/lib/utils';
 import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 export default function Today(snapshot: Snapshot) {
-    const { card, learned, total, streak, recent, inbox, next_due, started } = snapshot;
+    const { card, learned, total, streak, recent, inbox, next_due, started, grok } = snapshot;
 
     return (
         <AppLayout>
@@ -42,6 +42,17 @@ export default function Today(snapshot: Snapshot) {
                     <p className="text-muted-foreground">
                         {learned} of {total} learned
                     </p>
+                    {grok.last?.state === 'waiting' ? (
+                        <p role="status">{describeRequest(grok)}</p>
+                    ) : (
+                        inbox === 0 && (
+                            <p>
+                                <Link href="/inbox" className="underline underline-offset-4">
+                                    Ask Grok for more words
+                                </Link>
+                            </p>
+                        )
+                    )}
                     {inbox > 0 && (
                         <p>
                             <Link href="/inbox" className="underline underline-offset-4">

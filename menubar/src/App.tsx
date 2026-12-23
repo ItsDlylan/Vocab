@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Snapshot, days, fromNow } from "../../resources/js/lib/study";
 import * as api from "./api";
+import { AskGrok } from "./AskGrok";
 import { CardView } from "./CardView";
 import { Connect } from "./Connect";
 import { SettingsView } from "./SettingsView";
@@ -46,6 +47,15 @@ export function App() {
     });
     return () => void stop.then((off) => off());
   }, [server, run]);
+
+  const waiting = snap?.grok.last?.state === "waiting";
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => {
+      if (!midAnswer.current) run(() => api.getSnapshot());
+    }, 20_000);
+    return () => clearInterval(timer);
+  }, [waiting, run]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -124,6 +134,7 @@ export function App() {
               {snap.next_due && `Your next review is ${fromNow(snap.next_due)}. `}
               {snap.inbox > 0 && `${snap.inbox} new ${snap.inbox === 1 ? "word is" : "words are"} waiting in your inbox.`}
             </p>
+            <AskGrok grok={snap.grok} busy={busy} onAsk={(topic) => run(() => api.ask(topic, 10))} />
             {snap.recent.length > 0 && (
               <>
                 <h2>Used one today?</h2>

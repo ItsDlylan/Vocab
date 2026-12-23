@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Term;
+use App\Services\GrokBot;
 use App\Services\ListParser;
 use App\Services\TermInbox;
 use Illuminate\Http\RedirectResponse;
@@ -28,10 +29,12 @@ class LibraryController extends Controller
         ]);
     }
 
-    public function inbox(Request $request): Response
+    public function inbox(Request $request, GrokBot $grok): Response
     {
         return Inertia::render('inbox', [
             'terms' => $request->user()->terms()->where('status', Term::INBOX)->orderBy('id')->get(),
+            'grok' => $grok->status($request->user()),
+            'topics' => $request->user()->terms()->whereNotNull('topic')->distinct()->orderBy('topic')->pluck('topic'),
         ]);
     }
 
@@ -76,6 +79,15 @@ class LibraryController extends Controller
         }
 
         return back()->with('status', $message.'.');
+    }
+
+    /** Ask the Grok bot for more words. */
+    public function ask(Request $request, GrokBot $grok): RedirectResponse
+    {
+        $data = $request->validate(GrokBot::RULES);
+        $grok->ask($request->user(), $data['topic'] ?? null, $data['count']);
+
+        return back();
     }
 
     public function destroy(Term $term): RedirectResponse

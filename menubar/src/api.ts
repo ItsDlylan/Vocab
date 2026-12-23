@@ -13,6 +13,7 @@ export interface Settings {
 export const getSnapshot = (extra = false) => invoke<Snapshot>("snapshot", { extra });
 export const review = (id: number, knew: boolean) => invoke<Snapshot>("review", { id, knew });
 export const markUsed = (id: number) => invoke<Snapshot>("mark_used", { id });
+export const ask = (topic: string, count: number) => invoke<Snapshot>("ask_grok", { topic, count });
 export const connect = (server: string, key: string) => invoke<Snapshot>("connect", { server, key });
 export const disconnect = () => invoke<void>("disconnect");
 export const getSettings = () => invoke<Settings>("get_settings");

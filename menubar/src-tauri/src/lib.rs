@@ -102,6 +102,11 @@ async fn mark_used(app: AppHandle, id: i64) -> Result<Value, String> {
     ask(app, move |s| s.mark_used(id)).await
 }
 
+#[tauri::command]
+async fn ask_grok(app: AppHandle, topic: String, count: u8) -> Result<Value, String> {
+    ask(app, move |s| s.ask_grok(&topic, count)).await
+}
+
 /// Check the address and key with a real request before saving them.
 #[tauri::command]
 async fn connect(app: AppHandle, server: String, key: String) -> Result<Value, String> {
@@ -278,7 +283,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            snapshot, review, mark_used, connect, disconnect, get_settings, save_settings, open_web, hide_panel, quit
+            snapshot, review, mark_used, ask_grok, connect, disconnect, get_settings, save_settings, open_web, hide_panel, quit
         ])
         .setup(|app| {
             // Menu bar only: no Dock icon, no app switcher entry.

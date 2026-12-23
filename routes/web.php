@@ -14,6 +14,7 @@ Route::middleware('auth')->group(function () {
     Route::get('library', [LibraryController::class, 'index'])->name('library');
     Route::get('inbox', [LibraryController::class, 'inbox'])->name('inbox');
     Route::post('inbox', [LibraryController::class, 'import'])->name('inbox.import');
+    Route::post('inbox/ask', [LibraryController::class, 'ask'])->name('inbox.ask');
     Route::patch('terms', [LibraryController::class, 'setStatus'])->name('terms.status');
     Route::delete('terms/{term}', [LibraryController::class, 'destroy'])->name('terms.destroy');
 });

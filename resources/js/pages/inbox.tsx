@@ -1,14 +1,15 @@
+import { AskGrok } from '@/components/ask-grok';
 import InputError from '@/components/input-error';
 import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
-import { type Card } from '@/lib/study';
+import { type Card, type GrokStatus } from '@/lib/study';
 import { type SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 
 type Term = Pick<Card, 'id' | 'term' | 'topic' | 'category' | 'definition' | 'weak_prompt' | 'prompt'>;
 
-export default function Inbox({ terms }: { terms: Term[] }) {
+export default function Inbox({ terms, grok, topics: known }: { terms: Term[]; grok: GrokStatus; topics: string[] }) {
     const { status } = usePage<SharedData>().props;
     const form = useForm({ list: '' });
     const decide = (ids: number[], to: 'active' | 'skipped') => router.patch('/terms', { ids, status: to }, { preserveScroll: true });
@@ -27,6 +28,8 @@ export default function Inbox({ terms }: { terms: Term[] }) {
                         {status}
                     </p>
                 )}
+
+                <AskGrok grok={grok} topics={known} />
 
                 {topics.map((topic) => {
                     const group = terms.filter((t) => t.topic === topic);

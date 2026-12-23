@@ -26,6 +26,7 @@ class ConnectionController extends Controller
             'newKey' => $request->session()->get('newKey'),
             'mcpUrl' => url('/mcp'),
             'appUrl' => url('/'),
+            'webhookConnected' => filled($request->user()->grok_webhook_url),
         ]);
     }
 
@@ -36,6 +37,27 @@ class ConnectionController extends Controller
 
         // Shown once; only a hash is stored.
         return to_route('connections')->with('newKey', ['kind' => $data['kind'], 'value' => $token->plainTextToken]);
+    }
+
+    /** Where to reach the Grok routine that writes new words. Never sent back to the browser. */
+    public function saveWebhook(Request $request): RedirectResponse
+    {
+        // People may paste the ready-made header instead of the bare key.
+        $request->merge(['key' => preg_replace('/^(Authorization:\s*)?Bearer\s+/i', '', trim((string) $request->input('key')))]);
+        $data = $request->validate([
+            'url' => ['required', 'url:https', 'max:2048'],
+            'key' => ['required', 'string', 'max:1000'],
+        ]);
+        $request->user()->forceFill(['grok_webhook_url' => $data['url'], 'grok_webhook_key' => $data['key']])->save();
+
+        return to_route('connections');
+    }
+
+    public function removeWebhook(Request $request): RedirectResponse
+    {
+        $request->user()->forceFill(['grok_webhook_url' => null, 'grok_webhook_key' => null])->save();
+
+        return to_route('connections');
     }
 
     public function destroy(Request $request, int $key): RedirectResponse

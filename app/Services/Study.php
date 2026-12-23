@@ -11,6 +11,8 @@ use Illuminate\Support\Collection;
 /** Picks what to study, records answers and counts progress. */
 class Study
 {
+    public function __construct(private GrokBot $grok) {}
+
     /**
      * Everything a study screen needs.
      *
@@ -30,6 +32,7 @@ class Study
             'streak' => $this->streak($user),
             'next_due' => $active()->whereNotNull('level')->orderBy('due_at')->first()?->due_at?->toIso8601String(),
             'recent' => $this->recent($user),
+            'grok' => $this->grok->status($user),
         ];
     }
 

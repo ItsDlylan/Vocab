@@ -22,5 +22,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('settings/connections', [ConnectionController::class, 'index'])->name('connections');
     Route::post('settings/connections', [ConnectionController::class, 'store'])->name('connections.store');
+    Route::put('settings/connections/webhook', [ConnectionController::class, 'saveWebhook'])->name('connections.webhook');
+    Route::delete('settings/connections/webhook', [ConnectionController::class, 'removeWebhook']);
     Route::delete('settings/connections/{key}', [ConnectionController::class, 'destroy'])->whereNumber('key')->name('connections.destroy');
 });

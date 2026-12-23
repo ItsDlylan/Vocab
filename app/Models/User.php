@@ -34,6 +34,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'grok_webhook_url',
+        'grok_webhook_key',
     ];
 
     /**
@@ -46,7 +48,14 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'grok_webhook_url' => 'encrypted',
+            'grok_webhook_key' => 'encrypted',
         ];
+    }
+
+    public function wordRequests(): HasMany
+    {
+        return $this->hasMany(WordRequest::class);
     }
 
     public function terms(): HasMany

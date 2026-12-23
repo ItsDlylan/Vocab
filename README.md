@@ -44,6 +44,10 @@ The app has to be deployed first, because Grok needs an https address it can rea
 2. In Grok Bot, add a custom connector with the server URL and header shown there.
 3. Tell the bot: "Before writing my daily vocab list, call get-progress in Vocab. Then send the list with add-terms, with a weak_prompt for each term."
 
+### Ask for words from the app
+
+In Settings, Connections, copy the routine text under "Ask Grok for words" and send it to your bot. Open the routine it makes, and paste its webhook URL and key back into Vocab. You can then ask for words from the Inbox or the menu bar app. They usually arrive within a few minutes.
+
 Until then, paste a list into the Inbox.
 
 ## Build the menu bar app

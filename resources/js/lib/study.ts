@@ -24,6 +24,22 @@ export interface Snapshot {
     streak: number;
     next_due: string | null;
     recent: { id: number; term: string; used_today: boolean }[];
+    grok: GrokStatus;
+}
+
+export interface GrokStatus {
+    /** Whether the webhook is set up, so words can be requested. */
+    connected: boolean;
+    last: { id: number; topic: string | null; count: number; added: number | null; state: 'waiting' | 'answered' | 'late' } | null;
+}
+
+export function describeRequest({ last }: GrokStatus): string {
+    if (!last) return '';
+    const about = last.topic ? ` about ${last.topic}` : '';
+    if (last.state === 'waiting') return `Grok is finding ${last.count} words${about}. This can take a few minutes.`;
+    if (last.state === 'late') return "Grok hasn't answered your last request. Check the bot's chat, then ask again.";
+    if (!last.added) return 'Grok only found words you already have. Try another topic.';
+    return `Grok sent ${last.added} new ${last.added === 1 ? 'word' : 'words'}${about}.`;
 }
 
 /** Split a prompt around the term it demonstrates: [before, match, after]. */
