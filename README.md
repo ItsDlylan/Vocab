@@ -210,10 +210,10 @@ claude mcp add --transport http vocab https://your-app/mcp --header "Authorizati
 
 ## How studying works
 
-1. New words arrive in the **Inbox**. The ones you approve join your rotation, up to 5 new words a day. New words wait while you have about 30 cards a day to answer.
+1. New words arrive in the **Inbox**. The ones you approve join your rotation, up to 10 new words a day. New words wait while you have about 30 cards a day to answer.
 2. A card shows a problem, and you type the word you would ask for. It is never multiple choice. Small spelling slips and other forms of the word count. A different word that also fits gets a hint and a second try.
 3. After a right answer, you can write your own prompt with the word before you see the example. This is offered 3 times a day.
-4. A word you recall waits longer before it returns: 1, 3, 7, 14, 30, 60, then 120 days. A word you miss returns in 10 minutes, then the next day, then one step below where you lost it.
+4. A word you recall waits longer before it returns: 1, 3, 7, 14, 30, 60, then 120 days. A word you miss returns in 10 minutes. Recall it then and it returns the next day, then one step below where you lost it. Miss it again and it waits a day, so new words get their turn.
 5. A word counts as **learned** once you recall it without a hint after 14 days or more. The first of those tests uses a problem you haven't seen with that word. Missing it later undoes that.
 
 Words you can see, such as "Trim sheet" or "Skeleton screen", come with a drawing. It appears after you answer, never with the question, because it would give the word away. The Library shows all the drawings, so you can flip through a topic by eye.
