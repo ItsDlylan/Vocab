@@ -3,6 +3,7 @@ mod common;
 use app::models::{ApiKey, Term, TermUse, User};
 use app::services::drawing::Drawing;
 use common::{grok_key, menubar_key, owner, tool, word};
+use laravel::storage;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 
@@ -51,7 +52,7 @@ async fn the_grok_and_claude_keys_open_mcp_and_nothing_else(app: Application) ->
         rpc(&app, &key, "tools/list", json!({}))
             .await
             .assert_ok()
-            .assert_json_count_at("result.tools", 3);
+            .assert_json_count_at("result.tools", 4);
         app.get("/api/study").token(&key).await.assert_forbidden();
     }
 
@@ -241,6 +242,67 @@ async fn grok_can_read_progress_and_log_a_use(app: Application) -> laravel::Resu
     ] {
         assert!(text.contains(part), "{part}");
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn grok_uploads_an_image_through_a_link(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("local")?;
+    let user = owner().await?;
+    let key = grok_key(&user).await?;
+    let link = async |term: &str| {
+        let (failed, text) = tool(&app, &key, "add-image", json!({ "term": term })).await;
+        assert!(!failed, "{text}");
+        serde_json::from_str::<Value>(&text).unwrap()["upload_url"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let upload = |link: &str, bytes: &'static [u8]| app.put(link).body(bytes);
+    let first = link("hitstop").await;
+
+    upload(&first, b"<html></html>").await.assert_unprocessable();
+    app.put(first.split('?').next().unwrap())
+        .body(&b"\x89PNG\r\n\x1a\nx"[..])
+        .await
+        .assert_forbidden();
+    upload(&first, b"\x89PNG\r\n\x1a\nfirst").await.assert_ok();
+    let old = word(&user, "Hitstop").await?.image.unwrap();
+    disk.assert_contents(&format!("images/{old}"), b"\x89PNG\r\n\x1a\nfirst")
+        .await;
+
+    upload(&first, b"\xFF\xD8\xFFsecond").await.assert_ok();
+    let new = word(&user, "Hitstop").await?.image.unwrap();
+    disk.assert_missing(&format!("images/{old}")).await;
+    app.get(format!("/images/{new}"))
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/jpeg");
+    app.get("/images/..%2F..%2Fsecret").await.assert_not_found();
+    app.get("/library")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .satisfies("terms", |terms: Vec<Value>| {
+            terms.iter().any(|t| {
+                t["image"]
+                    .as_str()
+                    .is_some_and(|url| url.ends_with(&format!("/images/{new}")))
+            })
+        });
+    let (_, progress) = tool(&app, &key, "get-progress", json!({})).await;
+    let progress: Value = serde_json::from_str(&progress).unwrap();
+    let needs = progress["needs_image"].as_array().unwrap();
+    assert!(!needs.is_empty() && !needs.contains(&json!("Hitstop")));
+
+    app.travel(31.minutes());
+    upload(&first, b"\x89PNG\r\n\x1a\nlate").await.assert_forbidden();
+    app.delete(format!("/terms/{}", word(&user, "Hitstop").await?.id))
+        .acting_as(&user)
+        .await;
+    disk.assert_missing(&format!("images/{new}")).await;
+    assert!(tool(&app, &key, "add-image", json!({ "term": "nonsense" })).await.0);
 
     Ok(())
 }

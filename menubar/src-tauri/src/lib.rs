@@ -29,6 +29,9 @@ const TRAY: &str = "tray";
 /// How often to ask the server what is due.
 const POLL: Duration = Duration::from_secs(5 * 60);
 
+/// The hosted server sleeps when nobody calls it, and only costs money while awake.
+const CHECK_IN_SECONDS: i64 = 60 * 60;
+
 struct AppState {
     config: Mutex<Config>,
     /// What is due, as last seen, for the menu bar title.
@@ -613,13 +616,20 @@ pub fn run() {
             }
 
             let handle = app.handle().clone();
-            std::thread::spawn(move || loop {
-                // Being offline is normal for a laptop; the panel reports it when opened.
-                if let Err(e) = poll(&handle) {
-                    eprintln!("vocab: {e}");
+            std::thread::spawn(move || {
+                let mut checked_in = 0;
+                loop {
+                    let now = Local::now().timestamp();
+                    if now - checked_in >= CHECK_IN_SECONDS {
+                        match poll(&handle) {
+                            Ok(()) => checked_in = now,
+                            // Being offline is normal for a laptop; the panel reports it when opened.
+                            Err(e) => eprintln!("vocab: {e}"),
+                        }
+                    }
+                    daily::poll(&handle);
+                    std::thread::sleep(POLL);
                 }
-                daily::poll(&handle);
-                std::thread::sleep(POLL);
             });
             Ok(())
         })

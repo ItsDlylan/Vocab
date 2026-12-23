@@ -4,7 +4,7 @@ import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { post } from '@/lib/post';
-import { type Answered, type Card, type Hint, cueTitle, hintText, verdict } from '@/lib/study';
+import { type Answered, type Card, type Hint, cueTitle, hintText, pictureUrl, verdict } from '@/lib/study';
 import { cn } from '@/lib/utils';
 import { type FormEvent, useState } from 'react';
 
@@ -108,9 +108,9 @@ export function StudyCard({ card, onNext }: { card: Card; onNext: () => void }) 
                     You wrote <b className="font-medium">{mixed_up.term}</b>, which is different: {mixed_up.definition}
                 </p>
             )}
-            {term.picture && (
+            {pictureUrl(term) && (
                 <div className="mt-6">
-                    <Picture term={term.term} picture={term.picture} note={term.picture_note} />
+                    <Picture word={term} />
                 </div>
             )}
 

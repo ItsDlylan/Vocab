@@ -1,11 +1,13 @@
 //! The Model Context Protocol server that the Grok bot and Claude use to send words and read progress.
 
 use laravel::prelude::*;
+use laravel::url;
 use laravel::validation::{Validate, ValidationError};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use super::images;
 use crate::config::vocab::LEARNED_DAYS;
 use crate::models::{Term, User};
 use crate::services::term_inbox::{self, NewTerm};
@@ -13,7 +15,7 @@ use crate::services::{grok_bot, study};
 
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "Vocab teaches its owner precise words for prompting AI agents. Before writing a new list, call get-progress so you can avoid terms they have and build on ones they miss. Send lists with add-terms; the owner approves each term before studying it. Call log-use only when the owner tells you they used a term in a real prompt.";
+const INSTRUCTIONS: &str = "Vocab teaches its owner precise words for prompting AI agents. Before writing a new list, call get-progress so you can avoid terms they have and build on ones they miss. Send lists with add-terms; the owner approves each term before studying it. For words that can be seen, make an image with add-image. Call log-use only when the owner tells you they used a term in a real prompt.";
 
 #[derive(Deserialize)]
 struct Call {
@@ -100,6 +102,10 @@ async fn run(user: &User, call: &Call) -> laravel::Result<Option<Outcome>> {
             Ok(input) => log_use(user, input).await?,
             Err(problem) => Err(problem),
         },
+        "add-image" => match read::<AddImage>(arguments).await? {
+            Ok(input) => add_image(user, input).await?,
+            Err(problem) => Err(problem),
+        },
         _ => return Ok(None),
     }))
 }
@@ -153,6 +159,35 @@ async fn add_terms(user: &User, input: AddTerms) -> laravel::Result<Outcome> {
     Ok(Ok(json!(result)))
 }
 
+#[laravel::input]
+struct AddImage {
+    #[validate(required, max_length(120))]
+    term: String,
+}
+
+/// Gives out a link to send the file to, because a tool call can't carry one.
+async fn add_image(user: &User, input: AddImage) -> laravel::Result<Outcome> {
+    let Some(term) = user
+        .terms()
+        .filter(Term::key.eq(Term::key_for(&input.term)))
+        .first()
+        .await?
+    else {
+        return Ok(Err(format!(
+            "\"{}\" is not in the collection. Send it with add-terms first.",
+            input.term
+        )));
+    };
+    let link = url::temporary_signed_route(images::store, images::LINK_MINUTES.minutes(), term.id)?;
+
+    Ok(Ok(json!({
+        "term": term.term,
+        "definition": term.definition,
+        "upload_url": link,
+        "how": format!("Within {} minutes, run: curl --fail-with-body -T image.png '<upload_url>'", images::LINK_MINUTES),
+    })))
+}
+
 async fn get_progress(user: &User) -> laravel::Result<Value> {
     let terms = user.terms().order_by(Term::key).get().await?;
     let named = |status: &str, wanted: &dyn Fn(&Term) -> bool| -> Vec<&str> {
@@ -169,6 +204,11 @@ async fn get_progress(user: &User) -> laravel::Result<Value> {
     Ok(json!({
         "days_used_in_last_30": study::used_days(user).await?,
         "topics": topics,
+        "needs_image": terms
+            .iter()
+            .filter(|t| t.status != Term::SKIPPED && t.picture.is_some() && t.image.is_none())
+            .map(|t| &t.term)
+            .collect::<Vec<_>>(),
         "learned": named(Term::ACTIVE, &|t| t.held_days >= LEARNED_DAYS),
         "learning": named(Term::ACTIVE, &|t| t.level > Some(0) && t.held_days < LEARNED_DAYS),
         "missed_last_time": named(Term::ACTIVE, &|t| t.level == Some(0)),
@@ -236,7 +276,7 @@ fn tools() -> Value {
                                 },
                                 "accept": texts(10, "Other forms and true synonyms that should count as naming the term."),
                                 "also": texts(10, "Different terms that could also fit those problems, so naming one gets a second try."),
-                                "picture": text("For a term you can see, such as one about UI, shaders, 3D, layout, motion or light: an SVG drawing of what it means, under 6,000 characters. Leave it out for abstract terms. Use <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 180\">, a #22262a background, #eceeec and #8f989f for shapes, #ffe169 for the part that matters and #ff8a7a for what goes wrong. Two halves often work best: without the idea on the left, with it on the right, and a short label under each at font-size 10. No scripts, links or outside images. It is shown after the owner answers. Sending a term they already have adds the picture if it has none."),
+                                "picture": text("For a term you can see, such as one about UI, shaders, 3D, layout, motion or light: an SVG drawing of what it means, under 6,000 characters. Leave it out for abstract terms. Use <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 180\">, a #22262a background, #eceeec and #8f989f for shapes, #ffe169 for the part that matters and #ff8a7a for what goes wrong. Two halves often work best: without the idea on the left, with it on the right, and a short label under each at font-size 10. No scripts, links or outside images. It is shown after the owner answers, until the term has an image from add-image. Sending a term they already have adds the picture if it has none."),
                                 "picture_note": text("One or two plain sentences to remember the picture by."),
                                 "prompt": text("An example prompt that uses the term."),
                                 "weak_prompt": text("The vague way to ask for the same thing without knowing the term."),
@@ -250,6 +290,12 @@ fn tools() -> Value {
                 },
                 "required": ["topic", "terms"]
             }
+        },
+        {
+            "name": "add-image",
+            "title": "Add Image",
+            "description": "Get a one-time link for the image of a term the owner can see, such as one about UI, shaders, 3D, layout, motion or light. First generate a landscape image that shows what the term means at a glance: one clear subject, the effect exaggerated enough to remember, and no words in it, because it is a memory aid. Then call this and upload the file to the link. PNG, JPEG or WebP, up to 4 MB. Uploading again replaces the image. get-progress lists the terms that need one under needs_image.",
+            "inputSchema": { "type": "object", "properties": { "term": text("A term already in the collection.") }, "required": ["term"] }
         },
         {
             "name": "get-progress",

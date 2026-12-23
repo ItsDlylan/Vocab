@@ -20,6 +20,8 @@ export interface Word {
     /** An SVG drawing of what the word means, for words you can see. */
     picture: string | null;
     picture_note: string | null;
+    /** The address of a generated image, shown instead of the drawing. */
+    image: string | null;
     /** A problem the word solves. */
     situation: string | null;
     weak_prompt: string | null;
@@ -164,3 +166,8 @@ export function fromNow(iso: string): string {
 
 /** Drawings can come from a bot, so they are only shown as images, where scripts can't run. */
 export const drawingUrl = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+
+/** What to show for a word: its image, else its drawing. */
+export function pictureUrl({ image, picture }: Pick<Word, 'image' | 'picture'>): string | null {
+    return image ?? (picture && drawingUrl(picture));
+}
