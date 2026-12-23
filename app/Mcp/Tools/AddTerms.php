@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Mcp\Tools;
+
+use App\Services\TermInbox;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Response;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Tool;
+
+#[Description('Send a vocabulary list to the inbox. Terms already in the collection are left as they are and reported as duplicates.')]
+class AddTerms extends Tool
+{
+    public function handle(Request $request, TermInbox $inbox): Response
+    {
+        $data = $request->validate([
+            'topic' => ['required', 'string', 'max:120'],
+            'terms' => ['required', 'array', 'min:1', 'max:50'],
+            ...TermInbox::rules(),
+        ]);
+
+        return Response::json($inbox->add($request->user(), $data['terms'], $data['topic'], 'grok'));
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'topic' => $schema->string()->description('What the list is about, such as "Video editing".')->required(),
+            'terms' => $schema->array()->min(1)->max(50)->required()->items($schema->object([
+                'term' => $schema->string()->description('The word or phrase, without formatting.')->required(),
+                'definition' => $schema->string()->description('One or two plain sentences.')->required(),
+                'prompt' => $schema->string()->description('An example prompt that uses the term.')->required(),
+                'weak_prompt' => $schema->string()->description('The vague way to ask for the same thing without knowing the term.'),
+                'category' => $schema->string()->description('A group within the topic, such as "Color".'),
+                'source_title' => $schema->string(),
+                'source_url' => $schema->string()->description('An http or https link.'),
+            ])),
+        ];
+    }
+}

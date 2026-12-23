@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Term;
+use App\Models\User;
+use Illuminate\Support\Str;
+
+/** Adds terms to someone's collection, skipping ones they already have. */
+class TermInbox
+{
+    /**
+     * Validation for one incoming term, shared by the web import and the MCP tool.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function rules(string $prefix = 'terms.*.'): array
+    {
+        return [
+            "{$prefix}term" => ['required', 'string', 'max:120'],
+            "{$prefix}definition" => ['required', 'string', 'max:2000'],
+            "{$prefix}prompt" => ['required', 'string', 'max:2000'],
+            "{$prefix}weak_prompt" => ['nullable', 'string', 'max:2000'],
+            "{$prefix}category" => ['nullable', 'string', 'max:120'],
+            "{$prefix}source_title" => ['nullable', 'string', 'max:255'],
+            "{$prefix}source_url" => ['nullable', 'url:http,https', 'max:2048'],
+        ];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array{added: list<string>, duplicates: list<string>}
+     */
+    public function add(User $user, array $items, ?string $topic, string $origin, string $status = Term::INBOX): array
+    {
+        $added = $duplicates = [];
+
+        foreach ($items as $item) {
+            $name = Str::squish($item['term']);
+            $term = $user->terms()->firstOrCreate(['key' => Term::keyFor($name)], [
+                'term' => $name,
+                'topic' => $item['topic'] ?? $topic,
+                'category' => $item['category'] ?? null,
+                'definition' => $item['definition'],
+                'weak_prompt' => $item['weak_prompt'] ?? null,
+                'prompt' => $item['prompt'],
+                'source_title' => $item['source_title'] ?? null,
+                'source_url' => $item['source_url'] ?? null,
+                'origin' => $origin,
+                'status' => $status,
+            ]);
+            $term->wasRecentlyCreated ? $added[] = $name : $duplicates[] = $name;
+        }
+
+        return compact('added', 'duplicates');
+    }
+
+    public function addStarterDeck(User $user): void
+    {
+        $items = json_decode(file_get_contents(database_path('data/starter.json')), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->add($user, $items, 'Directing agents', 'starter', Term::ACTIVE);
+    }
+}

@@ -1,0 +1,22 @@
+<?php
+
+use App\Http\Controllers\LibraryController;
+use App\Http\Controllers\TodayController;
+use Illuminate\Support\Facades\Route;
+
+Route::redirect('/', '/today')->name('home');
+
+Route::middleware('auth')->group(function () {
+    Route::get('today', [TodayController::class, 'show'])->name('today');
+    Route::post('terms/{term}/review', [TodayController::class, 'review'])->name('terms.review');
+    Route::post('terms/{term}/used', [TodayController::class, 'markUsed'])->name('terms.used');
+
+    Route::get('library', [LibraryController::class, 'index'])->name('library');
+    Route::get('inbox', [LibraryController::class, 'inbox'])->name('inbox');
+    Route::post('inbox', [LibraryController::class, 'import'])->name('inbox.import');
+    Route::patch('terms', [LibraryController::class, 'setStatus'])->name('terms.status');
+    Route::delete('terms/{term}', [LibraryController::class, 'destroy'])->name('terms.destroy');
+});
+
+require __DIR__.'/settings.php';
+require __DIR__.'/auth.php';

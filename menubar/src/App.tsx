@@ -1,0 +1,168 @@
+import { listen } from "@tauri-apps/api/event";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type Snapshot, days, fromNow } from "../../resources/js/lib/study";
+import * as api from "./api";
+import { CardView } from "./CardView";
+import { Connect } from "./Connect";
+import { SettingsView } from "./SettingsView";
+
+export function App() {
+  const [snap, setSnap] = useState<Snapshot | null>(null);
+  const [server, setServer] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const working = useRef(false);
+  const midAnswer = useRef(false);
+
+  const run = useCallback(async (action: () => Promise<Snapshot>) => {
+    if (working.current) return;
+    working.current = true;
+    setBusy(true);
+    try {
+      setSnap(await action());
+      setError("");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      working.current = false;
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    api.getSettings().then(
+      (s) => setServer(s.server),
+      (e) => setError(String(e)),
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!server) return;
+    run(() => api.getSnapshot());
+    // Pick up what is due now, unless you are in the middle of a card.
+    const stop = listen("panel-opened", () => {
+      if (!midAnswer.current) run(() => api.getSnapshot());
+    });
+    return () => void stop.then((off) => off());
+  }, [server, run]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (showSettings) setShowSettings(false);
+      else api.hidePanel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showSettings]);
+
+  if (showSettings) {
+    return (
+      <SettingsView
+        onClose={() => setShowSettings(false)}
+        onDisconnect={() => {
+          setServer("");
+          setSnap(null);
+          setError("");
+          setShowSettings(false);
+        }}
+      />
+    );
+  }
+
+  if (server === "") {
+    return (
+      <Connect
+        onConnected={(first, address) => {
+          setSnap(first);
+          setServer(address);
+        }}
+      />
+    );
+  }
+
+  const card = snap?.card;
+  const used = card && snap.recent.find((t) => !t.used_today);
+
+  return (
+    <main className="panel">
+      <header>
+        <span className="count">{snap && `${snap.learned} of ${snap.total} learned, ${days(snap.streak)} streak`}</span>
+        <button className="quiet" onClick={() => setShowSettings(true)}>
+          Settings
+        </button>
+      </header>
+
+      {error && (
+        <div className="error" role="alert">
+          {error}{" "}
+          <button className="link" onClick={() => run(() => api.getSnapshot())}>
+            Try again
+          </button>
+        </div>
+      )}
+
+      {card && (
+        <CardView
+          key={`${card.id}-${card.mode}`}
+          card={card}
+          busy={busy}
+          onProgress={(active) => (midAnswer.current = active)}
+          onAnswer={(knew) => {
+            midAnswer.current = false;
+            run(() => api.review(card.id, knew));
+          }}
+        />
+      )}
+
+      {snap && !card && (
+        <>
+          <section className="entry">
+            <h1>Caught up</h1>
+            <p className="definition">
+              {snap.next_due && `Your next review is ${fromNow(snap.next_due)}. `}
+              {snap.inbox > 0 && `${snap.inbox} new ${snap.inbox === 1 ? "word is" : "words are"} waiting in your inbox.`}
+            </p>
+            {snap.recent.length > 0 && (
+              <>
+                <h2>Used one today?</h2>
+                <ul className="recent">
+                  {snap.recent.map((term) => (
+                    <li key={term.id}>
+                      <span>{term.term}</span>
+                      {term.used_today ? (
+                        <span className="count">Used today</span>
+                      ) : (
+                        <button className="link" disabled={busy} onClick={() => run(() => api.markUsed(term.id))}>
+                          Used it
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+          <footer>
+            <button onClick={() => api.openWeb()}>Open Vocab</button>
+            {snap.started < snap.total && (
+              <button className="primary" disabled={busy} onClick={() => run(() => api.getSnapshot(true))}>
+                Learn another
+              </button>
+            )}
+          </footer>
+        </>
+      )}
+
+      {used && (
+        <p className="nudge">
+          Used "{used.term}" today?{" "}
+          <button className="link" disabled={busy} onClick={() => run(() => api.markUsed(used.id))}>
+            Used it
+          </button>
+        </p>
+      )}
+    </main>
+  );
+}

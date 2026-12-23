@@ -1,0 +1,120 @@
+@import 'tailwindcss';
+
+@plugin 'tailwindcss-animate';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+    --font-sans: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --font-serif: ui-serif, 'New York', Georgia, serif;
+
+    --radius-lg: var(--radius);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-sm: calc(var(--radius) - 4px);
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+
+    --color-marker: #ffe169;
+    --color-marker-foreground: #1d2126;
+
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+}
+
+/*
+  The default border color has changed to `currentColor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-gray-200, currentColor);
+    }
+}
+
+:root {
+    --background: #fbfbf9;
+    --foreground: #1d2126;
+    --card: #ffffff;
+    --card-foreground: #1d2126;
+    --popover: #ffffff;
+    --popover-foreground: #1d2126;
+    --primary: #1d2126;
+    --primary-foreground: #fbfbf9;
+    --secondary: #ecedeb;
+    --secondary-foreground: #1d2126;
+    --muted: #ecedeb;
+    --muted-foreground: #5f676f;
+    --accent: #ecedeb;
+    --accent-foreground: #1d2126;
+    --destructive: hsl(0, 84.2%, 60.2%);
+    --destructive-foreground: hsl(0, 0%, 98%);
+    --border: #dcdedd;
+    --input: #c4c8c9;
+    --ring: #1d2126;
+    --radius: 0.5rem;
+}
+
+.dark {
+    --background: #1b1e21;
+    --foreground: #eceeec;
+    --card: #23272a;
+    --card-foreground: #eceeec;
+    --popover: #23272a;
+    --popover-foreground: #eceeec;
+    --primary: #eceeec;
+    --primary-foreground: #1b1e21;
+    --secondary: #31363a;
+    --secondary-foreground: #eceeec;
+    --muted: #31363a;
+    --muted-foreground: #a0a8ae;
+    --accent: #31363a;
+    --accent-foreground: #eceeec;
+    --destructive: hsl(0, 84%, 60%);
+    --destructive-foreground: hsl(0, 0%, 98%);
+    --border: #363b40;
+    --input: #4a5157;
+    --ring: #eceeec;
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    body {
+        @apply bg-background text-foreground;
+    }
+}

@@ -1,0 +1,120 @@
+:root {
+  --paper: #fbfbf9;
+  --field: #ffffff;
+  --ink: #1d2126;
+  --muted: #5f676f;
+  --line: #dcdedd;
+  --button: #ecedeb;
+  --marker: #ffe169;
+  --error: #a5281b;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1b1e21;
+    --field: #23272a;
+    --ink: #eceeec;
+    --muted: #a0a8ae;
+    --line: #363b40;
+    --button: #31363a;
+    --error: #ff9c8f;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; }
+html, body, #root { height: 100%; background: transparent; overflow: hidden; }
+
+.panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 20px 20px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+header { display: flex; justify-content: space-between; align-items: center; }
+.count, .note { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.entry { flex: 1; min-height: 0; overflow-y: auto; padding-top: 20px; }
+
+h1, .clue { font-family: ui-serif, "New York", Georgia, serif; font-weight: 600; text-wrap: balance; }
+h1 { font-size: 38px; line-height: 1.1; letter-spacing: -0.015em; }
+h1.long { font-size: 30px; }
+h2 { margin-top: 22px; font-size: 14px; font-weight: 500; }
+.clue { margin-top: 10px; font-size: 20px; line-height: 1.3; }
+.meta { margin-top: 6px; color: var(--muted); font-size: 13px; font-weight: 400; }
+h2.meta { margin-top: 0; }
+.hint { margin-top: 22px; }
+.verdict { margin-bottom: 10px; font-weight: 500; }
+.definition { margin-top: 16px; font-size: 15px; line-height: 1.45; }
+.answer, .error { user-select: text; -webkit-user-select: text; }
+
+dl { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+dt { color: var(--muted); font-size: 12px; }
+dd { margin: 1px 0 12px; }
+.weak { color: var(--muted); }
+mark {
+  background: var(--marker);
+  color: #1d2126;
+  border-radius: 3px;
+  padding: 1px 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+footer { display: flex; gap: 8px; padding-top: 14px; }
+
+button {
+  flex: 1;
+  font: inherit;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--button);
+  border: 0;
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+button:active { opacity: 0.75; }
+button:disabled { opacity: 0.5; }
+button.primary { background: var(--ink); color: var(--paper); }
+button.quiet, button.link { flex: none; background: none; }
+button.quiet { font-size: 12px; color: var(--muted); padding: 4px 6px; margin-right: -6px; }
+button.quiet:hover { color: var(--ink); }
+button.link { padding: 0; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+kbd { font: inherit; font-size: 11px; font-weight: 400; opacity: 0.7; margin-left: 4px; }
+
+.choices { display: grid; gap: 8px; margin-top: 18px; }
+.choices button { display: flex; justify-content: space-between; align-items: center; text-align: left; }
+.recent { list-style: none; padding: 0; margin-top: 6px; }
+.recent li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.nudge { margin-top: 12px; font-size: 12px; color: var(--muted); }
+
+.settings { flex: 1; padding-top: 18px; }
+.settings label, .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 42px; }
+.settings select { font: inherit; }
+.settings p.note { margin: -4px 0 8px; }
+.row .note { min-width: 0; overflow-wrap: anywhere; }
+
+.field { display: block; margin-top: 14px; font-size: 12px; color: var(--muted); }
+.field input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.error { margin-top: 12px; color: var(--error); font-size: 13px; }
+.error .link { color: inherit; font-size: inherit; }

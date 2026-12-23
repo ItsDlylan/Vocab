@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Term;
+use App\Models\TermUse;
+use App\Services\Study;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+
+/** What the menu bar app talks to. */
+class StudyController extends Controller
+{
+    public function __construct(private Study $study) {}
+
+    public function show(Request $request): array
+    {
+        return $this->study->snapshot($request->user(), $request->boolean('extra'));
+    }
+
+    public function review(Request $request, Term $term): array
+    {
+        Gate::authorize('own', $term);
+        $data = $request->validate(['knew' => ['required', 'boolean']]);
+        $this->study->review($term, $data['knew']);
+
+        return $this->study->snapshot($request->user());
+    }
+
+    public function markUsed(Request $request, Term $term): array
+    {
+        Gate::authorize('own', $term);
+        $this->study->logUse($term, TermUse::REAL);
+
+        return $this->study->snapshot($request->user(), $request->boolean('extra'));
+    }
+}
