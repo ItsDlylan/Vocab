@@ -1,6 +1,7 @@
 pub mod account;
 pub mod answers;
 pub mod connections;
+pub mod images;
 pub mod library;
 pub mod mcp;
 pub mod menubar;

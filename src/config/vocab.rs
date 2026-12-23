@@ -29,6 +29,13 @@ pub struct Vocab {
     /// New words also wait while today's answers plus the reviews due within a day reach this.
     #[env("VOCAB_MAX_CARDS", default = 30)]
     pub max_cards: u64,
+
+    /// For servers that lose their disk: keep a copy of the SQLite file in the default storage disk.
+    #[env("VOCAB_SNAPSHOT", default = false)]
+    pub snapshot: bool,
+
+    #[env("DATABASE_URL", default = "")]
+    pub database_url: String,
 }
 
 pub fn vocab() -> Vocab {

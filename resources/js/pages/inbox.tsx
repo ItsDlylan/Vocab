@@ -4,11 +4,14 @@ import { Picture } from '@/components/picture';
 import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
-import { type GrokStatus, type Word } from '@/lib/study';
+import { type GrokStatus, type Word, pictureUrl } from '@/lib/study';
 import { type SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 
-type Term = Pick<Word, 'id' | 'term' | 'topic' | 'category' | 'definition' | 'effect' | 'picture' | 'picture_note' | 'weak_prompt' | 'prompt'>;
+type Term = Pick<
+    Word,
+    'id' | 'term' | 'topic' | 'category' | 'definition' | 'effect' | 'picture' | 'picture_note' | 'image' | 'weak_prompt' | 'prompt'
+>;
 
 export default function Inbox({ terms, grok, topics: known }: { terms: Term[]; grok: GrokStatus; topics: string[] }) {
     const { status } = usePage<SharedData>().props;
@@ -56,9 +59,9 @@ export default function Inbox({ terms, grok, topics: known }: { terms: Term[]; g
                                         <div>
                                             <h3 className="font-serif text-xl font-semibold">{term.term}</h3>
                                             <p className="mt-1">{term.definition}</p>
-                                            {term.picture && (
+                                            {pictureUrl(term) && (
                                                 <div className="mt-3">
-                                                    <Picture term={term.term} picture={term.picture} note={term.picture_note} />
+                                                    <Picture word={term} />
                                                 </div>
                                             )}
                                             {term.effect && (

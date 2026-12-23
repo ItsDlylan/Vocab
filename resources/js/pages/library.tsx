@@ -8,7 +8,7 @@ import { TopicFields } from '@/components/topic-fields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
-import { type GrokStatus, type Suggestion, type Word, drawingUrl } from '@/lib/study';
+import { type GrokStatus, type Suggestion, type Word, pictureUrl } from '@/lib/study';
 import { type SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
@@ -283,13 +283,8 @@ function Row({ term, stage }: { term: Term; stage: Stage }) {
                 <summary className="grid cursor-pointer list-none items-baseline gap-x-6 gap-y-1 py-3 sm:grid-cols-[14rem_minmax(0,1fr)_6rem] [&::-webkit-details-marker]:hidden">
                     <span>
                         <span className="font-serif text-lg font-semibold">{term.term}</span>
-                        {term.picture && (
-                            <img
-                                src={drawingUrl(term.picture)}
-                                alt=""
-                                loading="lazy"
-                                className="mt-1 hidden w-44 rounded group-open:hidden sm:block"
-                            />
+                        {pictureUrl(term) && (
+                            <img src={pictureUrl(term)!} alt="" loading="lazy" className="mt-1 hidden w-44 rounded group-open:hidden sm:block" />
                         )}
                     </span>
                     <span className="text-muted-foreground">{term.definition}</span>
@@ -308,7 +303,7 @@ function Detail({ term }: { term: Term }) {
 
     return (
         <div className="max-w-2xl space-y-4 pb-6 sm:ml-[15.5rem]">
-            <Picture term={term.term} picture={term.picture} note={term.picture_note} />
+            <Picture word={term} />
             {term.weak_prompt && <p className="text-muted-foreground">Instead of: {term.weak_prompt}</p>}
             <p>
                 <TermPrompt prompt={term.prompt} term={term.term} />

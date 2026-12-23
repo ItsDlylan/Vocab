@@ -113,7 +113,8 @@ impl Server {
 
     fn fetch(&self, method: &str, path: &str, body: Option<Value>, expect: &str) -> Result<Value, String> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(15)))
+            // A sleeping server takes about 10 seconds to wake.
+            .timeout_global(Some(Duration::from_secs(40)))
             .max_redirects(0)
             .http_status_as_error(false)
             .build()

@@ -10,6 +10,7 @@ use super::own;
 use crate::config::vocab::LEARNED_DAYS;
 use crate::models::{Suggestion, Term, TermUse, Topic, User};
 use crate::services::grok_bot::{self, AskGrok};
+use crate::services::images;
 use crate::services::list_parser;
 use crate::services::term_inbox::{self, NewTerm};
 use crate::services::topics;
@@ -135,7 +136,11 @@ pub async fn ask(user: Authenticated<User>, Valid(form): Valid<AskGrok>) -> lara
 
 pub async fn destroy(user: Authenticated<User>, term: Term) -> laravel::Result<Redirect> {
     own(&user, &term)?;
+    let image = term.image.clone();
     term.delete().await?;
+    if let Some(image) = image {
+        images::remove(&image).await?;
+    }
 
     Ok(Redirect::back())
 }

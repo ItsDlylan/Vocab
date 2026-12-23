@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::{Review, Suggestion, TermUse, Trial};
 use crate::config::vocab::LEARNED_DAYS;
+use crate::services::images;
 
 #[model]
 pub struct Term {
@@ -27,6 +28,9 @@ pub struct Term {
     pub common: bool,
     pub picture: Option<String>,
     pub picture_note: Option<String>,
+    /// A generated image's file name. Clients get its address.
+    #[serde(serialize_with = "address")]
+    pub image: Option<String>,
     pub source_title: Option<String>,
     pub source_url: Option<String>,
     pub origin: String,
@@ -92,6 +96,7 @@ impl Term {
             "effect": self.effect,
             "picture": self.picture,
             "picture_note": self.picture_note,
+            "image": self.image.as_deref().map(images::address),
             "weak_prompt": self.weak_prompt,
             "prompt": self.prompt,
             "source_title": self.source_title,
@@ -141,6 +146,10 @@ impl Term {
 /// Trims, and turns every run of whitespace into one space.
 pub fn squish(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn address<S: serde::Serializer>(image: &Option<String>, serializer: S) -> Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(&image.as_deref().map(images::address), serializer)
 }
 
 fn list(column: &Option<Json<Vec<String>>>) -> &[String] {

@@ -236,7 +236,8 @@ fn words_task(request: &WordRequest, known: bool, brief: Option<&Topic>) -> Stri
         "Vocab's owner wants {} new terms {about}. In the Vocab connector, call get-progress first and avoid every term it lists.{fit} \
          Then call add-terms once with request_id {}, {filing}. \
          Give every term a category, a definition, an effect, two situations, an example prompt and a weak_prompt, a picture if the term is something you can see, \
-         and a source where you have one.",
+         and a source where you have one. \
+         Then, if you can generate images, make one for each term that can be seen and send it with add-image.",
         request.count, request.id
     )
 }
