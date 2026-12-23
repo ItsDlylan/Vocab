@@ -6,15 +6,19 @@ import { AskGrok } from "./AskGrok";
 import { CardView } from "./CardView";
 import { Connect } from "./Connect";
 import { SettingsView } from "./SettingsView";
+import { UseIt } from "./UseIt";
 
 export function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [server, setServer] = useState<string | null>(null);
+  const [using, setUsing] = useState<api.TermInfo | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
   const midAnswer = useRef(false);
+  const away = useRef(false);
+  away.current = using !== null;
 
   const run = useCallback(async (action: () => Promise<Snapshot>) => {
     if (working.current) return;
@@ -43,7 +47,7 @@ export function App() {
     run(() => api.getSnapshot());
     // Pick up what is due now, unless you are in the middle of a card.
     const stop = listen("panel-opened", () => {
-      if (!midAnswer.current) run(() => api.getSnapshot());
+      if (!midAnswer.current && !away.current) run(() => api.getSnapshot());
     });
     return () => void stop.then((off) => off());
   }, [server, run]);
@@ -52,7 +56,7 @@ export function App() {
   useEffect(() => {
     if (!waiting) return;
     const timer = setInterval(() => {
-      if (!midAnswer.current) run(() => api.getSnapshot());
+      if (!midAnswer.current && !away.current) run(() => api.getSnapshot());
     }, 20_000);
     return () => clearInterval(timer);
   }, [waiting, run]);
@@ -61,11 +65,22 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (showSettings) setShowSettings(false);
+      else if (away.current) setUsing(null);
       else api.hidePanel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [showSettings]);
+
+  if (using) {
+    return (
+      <UseIt
+        term={using}
+        onClose={() => setUsing(null)}
+        onUsed={async (prompt) => setSnap(await api.markUsed(using.id, prompt))}
+      />
+    );
+  }
 
   if (showSettings) {
     return (
@@ -118,6 +133,7 @@ export function App() {
           key={`${card.id}-${card.mode}`}
           card={card}
           busy={busy}
+          onUse={() => setUsing(card)}
           onProgress={(active) => (midAnswer.current = active)}
           onAnswer={(knew) => {
             midAnswer.current = false;

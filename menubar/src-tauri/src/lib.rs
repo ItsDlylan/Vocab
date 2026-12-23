@@ -1,4 +1,6 @@
+mod claude;
 mod config;
+mod projects;
 mod server;
 
 use chrono::{Local, Timelike};
@@ -12,6 +14,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Rect, WebviewWindow, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -25,6 +28,8 @@ struct AppState {
     /// The card last seen, for the menu bar title.
     card: Mutex<Option<Card>>,
     panel: Mutex<PanelState>,
+    /// The Claude run in progress, if any.
+    claude: Mutex<Option<claude::Cancel>>,
 }
 
 #[derive(Default)]
@@ -32,6 +37,13 @@ struct PanelState {
     hidden_at: Option<Instant>,
     /// Whether the panel was open when the mouse went down on the tray icon.
     open_on_press: bool,
+}
+
+#[derive(Serialize)]
+struct Projects {
+    all: Vec<projects::Project>,
+    /// Path of the one to preselect; empty if none.
+    last: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -98,8 +110,8 @@ async fn review(app: AppHandle, id: i64, knew: bool) -> Result<Value, String> {
 }
 
 #[tauri::command]
-async fn mark_used(app: AppHandle, id: i64) -> Result<Value, String> {
-    ask(app, move |s| s.mark_used(id)).await
+async fn mark_used(app: AppHandle, id: i64, prompt: Option<String>) -> Result<Value, String> {
+    ask(app, move |s| s.mark_used(id, prompt.as_deref())).await
 }
 
 #[tauri::command]
@@ -172,6 +184,76 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
 fn open_web(app: AppHandle) -> Result<(), String> {
     let url = server(&app)?.url;
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_projects(app: AppHandle) -> Projects {
+    let config = state(&app).config.lock().unwrap().clone();
+    let all = projects::list(&config.projects, app.path().config_dir().ok().as_deref());
+    let last = if all.iter().any(|p| p.path == config.project) { config.project } else { String::new() };
+    Projects { all, last }
+}
+
+/// Let the owner pick a folder. The panel hides while the picker has focus, so bring it back after.
+#[tauri::command]
+async fn add_project(app: AppHandle, window: WebviewWindow) -> Result<Projects, String> {
+    let picker = app.dialog().file().set_title("Choose a project folder");
+    let picked = tauri::async_runtime::spawn_blocking(move || picker.blocking_pick_folder())
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Some(path) = picked.and_then(|p| p.into_path().ok()) {
+        let path = path.to_string_lossy().into_owned();
+        let state = state(&app);
+        let mut config = state.config.lock().unwrap();
+        if !config.projects.contains(&path) {
+            config.projects.push(path.clone());
+        }
+        config.project = path;
+        config.save()?;
+    }
+    let _ = window.show();
+    let _ = window.set_focus();
+    Ok(list_projects(app))
+}
+
+/// Ask the local Claude Code where a term helps in a project, and where it doesn't.
+#[tauri::command]
+async fn find_use(app: AppHandle, project: String, term: claude::Term) -> Result<claude::Advice, String> {
+    // Only folders on the list, so the page can't point Claude anywhere else.
+    if !list_projects(app.clone()).all.iter().any(|p| p.path == project) {
+        return Err("That project isn't on your list any more.".into());
+    }
+    let cancel = claude::Cancel::default();
+    {
+        let state = state(&app);
+        let mut running = state.claude.lock().unwrap();
+        if running.is_some() {
+            return Err("Claude is still looking. Give it a moment.".into());
+        }
+        *running = Some(cancel.clone());
+        let mut config = state.config.lock().unwrap();
+        config.project = project.clone();
+        config.save().unwrap_or_else(|e| eprintln!("vocab: {e}"));
+    }
+    let name = term.term.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || claude::find_use(&project, &term, &cancel)).await;
+    *state(&app).claude.lock().unwrap() = None;
+    let result = result.map_err(|e| e.to_string())?;
+
+    // It takes a while, so say when it's done if the panel was closed meanwhile.
+    let hidden = app.get_webview_window(PANEL).is_some_and(|w| !w.is_visible().unwrap_or(true));
+    if hidden && result.is_ok() {
+        let body = "Claude looked through your project. Click Vocab in the menu bar to see.";
+        let _ = app.notification().builder().title(format!("A place to use \"{name}\"")).body(body).show();
+    }
+    result
+}
+
+#[tauri::command]
+fn cancel_find(app: AppHandle) {
+    if let Some(cancel) = state(&app).claude.lock().unwrap().as_ref() {
+        cancel.cancel();
+    }
 }
 
 #[tauri::command]
@@ -281,9 +363,11 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            snapshot, review, mark_used, ask_grok, connect, disconnect, get_settings, save_settings, open_web, hide_panel, quit
+            snapshot, review, mark_used, ask_grok, connect, disconnect, get_settings, save_settings, open_web, hide_panel,
+            quit, list_projects, add_project, find_use, cancel_find
         ])
         .setup(|app| {
             // Menu bar only: no Dock icon, no app switcher entry.
@@ -296,6 +380,7 @@ pub fn run() {
                 config: Mutex::new(Config::load(&dir.join("config.json"))?),
                 card: Mutex::default(),
                 panel: Mutex::default(),
+                claude: Mutex::default(),
             });
 
             let quit = MenuItem::with_id(app, "quit", "Quit Vocab", true, None::<&str>)?;

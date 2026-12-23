@@ -48,8 +48,9 @@ impl Server {
         self.send("POST", &format!("terms/{id}/review"), Some(json!({ "knew": knew })))
     }
 
-    pub fn mark_used(&self, id: i64) -> Result<Value, String> {
-        self.send("POST", &format!("terms/{id}/used"), Some(json!({})))
+    /// Record a real use, with the prompt it was used in if known.
+    pub fn mark_used(&self, id: i64, prompt: Option<&str>) -> Result<Value, String> {
+        self.send("POST", &format!("terms/{id}/used"), Some(json!({ "body": prompt })))
     }
 
     /// Ask the Grok bot for words. An empty topic lets it choose.
@@ -121,7 +122,7 @@ mod tests {
         let next = server.review(id, true).unwrap();
         assert_eq!(next["recent"][0]["id"], id);
         assert_ne!(next["card"]["id"], id);
-        assert_eq!(server.mark_used(id).unwrap()["recent"][0]["used_today"], true);
+        assert_eq!(server.mark_used(id, Some("A real prompt")).unwrap()["recent"][0]["used_today"], true);
         assert!(card(&next).is_some());
         assert_eq!(server.ask_grok("", 5).unwrap_err(), "Connect the Grok webhook in Settings first.");
 

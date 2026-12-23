@@ -4,11 +4,13 @@ import { type Card, splitAtTerm } from "../../resources/js/lib/study";
 interface Props {
   card: Card;
   busy: boolean;
+  /** Look for a place to use the term in a project. */
+  onUse: () => void;
   onProgress: (active: boolean) => void;
   onAnswer: (knew: boolean) => void;
 }
 
-export function CardView({ card, busy, onProgress, onAnswer }: Props) {
+export function CardView({ card, busy, onUse, onProgress, onAnswer }: Props) {
   const [revealed, setRevealed] = useState(card.mode === "new");
   const [picked, setPicked] = useState<string | null>(null);
   const [before, match, after] = splitAtTerm(card.prompt, card.term);
@@ -86,6 +88,9 @@ export function CardView({ card, busy, onProgress, onAnswer }: Props) {
                 {after}
               </dd>
             </dl>
+            <button className="link" onClick={onUse}>
+              Use it in a project
+            </button>
           </div>
         ) : (
           <p className="hint">Say what it means, then check yourself.</p>

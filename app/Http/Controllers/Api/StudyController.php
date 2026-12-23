@@ -40,7 +40,8 @@ class StudyController extends Controller
     public function markUsed(Request $request, Term $term): array
     {
         Gate::authorize('own', $term);
-        $this->study->logUse($term, TermUse::REAL);
+        $data = $request->validate(['body' => ['nullable', 'string', 'max:5000']]);
+        $this->study->logUse($term, TermUse::REAL, $data['body'] ?? null);
 
         return $this->study->snapshot($request->user(), $request->boolean('extra'));
     }

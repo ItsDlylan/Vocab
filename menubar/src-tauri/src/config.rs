@@ -15,6 +15,10 @@ pub struct Config {
     /// Hours between reminders; 0 turns them off.
     pub reminder_hours: i64,
     pub word_in_menu_bar: bool,
+    /// Project folders added by hand; AgentCanvas workspaces are read from AgentCanvas.
+    pub projects: Vec<String>,
+    /// The project used last.
+    pub project: String,
     /// Unix seconds.
     pub last_reminder: i64,
     #[serde(skip)]
@@ -28,6 +32,8 @@ impl Default for Config {
             key: String::new(),
             reminder_hours: 2,
             word_in_menu_bar: true,
+            projects: Vec::new(),
+            project: String::new(),
             last_reminder: 0,
             path: PathBuf::new(),
         }

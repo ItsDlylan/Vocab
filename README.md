@@ -63,6 +63,22 @@ npm run tauri build   # makes Vocab.app in src-tauri/target/release/bundle/macos
 
 Then create a menu bar key in Settings, Connections, and enter it in the app. The key is stored in a file only your Mac user can read.
 
+### Use a word in a project
+
+On a card in the menu bar app, choose **Use it in a project** and pick a folder. The Claude Code on your Mac reads that project and finds one place the word helps, with a prompt to copy, and one place it doesn't.
+
+- It runs `claude -p` on your own Claude login, not an API key. If it isn't signed in, run `claude` in a terminal and use `/login`.
+- It can only read files inside that folder. It can't run commands or change anything, and `.env` files are off limits.
+- Your AgentCanvas workspaces are listed automatically. Add other folders with **Add a folder**.
+- **I used it** saves the prompt to your library and counts toward your streak.
+
+To check it against your real login:
+
+```sh
+cd menubar/src-tauri
+VOCAB_PROJECT=/path/to/a/project cargo test real_claude -- --ignored --nocapture
+```
+
 ## Tests
 
 ```sh

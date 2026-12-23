@@ -7,6 +7,7 @@ use App\Mcp\Tools\AddTerms;
 use App\Mcp\Tools\GetProgress;
 use App\Mcp\Tools\LogUse;
 use App\Models\Term;
+use App\Models\TermUse;
 use App\Models\User;
 use App\Services\TermInbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -55,7 +56,8 @@ class ConnectionsTest extends TestCase
         $id = $study->json('card.id');
 
         $this->withToken($key)->postJson("/api/terms/$id/review", ['knew' => true])->assertOk()->assertJsonPath('recent.0.id', $id);
-        $this->withToken($key)->postJson("/api/terms/$id/used")->assertOk()->assertJsonPath('streak', 1)->assertJsonPath('recent.0.used_today', true);
+        $this->withToken($key)->postJson("/api/terms/$id/used", ['body' => 'My real prompt'])->assertOk()->assertJsonPath('streak', 1)->assertJsonPath('recent.0.used_today', true);
+        $this->assertSame('My real prompt', TermUse::sole()->body);
         $this->mcp($key)->assertForbidden();
     }
 
