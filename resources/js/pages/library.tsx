@@ -4,11 +4,13 @@ import { Picture } from '@/components/picture';
 import { Meter } from '@/components/points-bar';
 import { Steering } from '@/components/steering';
 import { TermPrompt } from '@/components/term-prompt';
+import { TopicFields } from '@/components/topic-fields';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { type GrokStatus, type Suggestion, type Word, drawingUrl } from '@/lib/study';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { type SharedData } from '@/types';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 interface Term extends Omit<Word, 'situation'> {
@@ -34,15 +36,27 @@ function groupBy(terms: Term[], label: (t: Term) => string): [string, Term[]][] 
     return [...groups].sort(([a], [b]) => a.localeCompare(b));
 }
 
+/** A topic that was made or described. Others only exist as a label on words. */
+interface Topic {
+    id: number;
+    name: string;
+    goal: string | null;
+    covers: string | null;
+}
+
 interface Props {
     terms: Term[];
+    topics: Topic[];
+    /** How many words in each topic are in the inbox. */
+    waiting: Record<string, number>;
     /** The topic being browsed, or null for all of them. */
     topic: string | null;
     grok: GrokStatus;
     learnedDays: number;
 }
 
-export default function Library({ terms, topic, grok, learnedDays }: Props) {
+export default function Library({ terms, topics: made, waiting, topic, grok, learnedDays }: Props) {
+    const { status } = usePage<SharedData>().props;
     const [search, setSearch] = useState('');
     const [stage, setStage] = useState<Stage | ''>('');
 
@@ -69,10 +83,14 @@ export default function Library({ terms, topic, grok, learnedDays }: Props) {
                 ...t.suggestions.flatMap((s) => [s.project, s.prompt]),
             ]),
     );
-    const topics = groupBy(
+    const filled = groupBy(
         terms.filter((t) => t.status !== 'skipped'),
         topicOf,
     );
+    const empty = made.filter((t) => !filled.some(([name]) => name === t.name)).map((t): [string, Term[]] => [t.name, []]);
+    const topics = [...filled, ...empty].sort(([a], [b]) => a.localeCompare(b));
+    const current = made.find((t) => t.name === topic);
+    const inInbox = topic === null ? 0 : (waiting[topic] ?? 0);
     const browsing = topic === null && !query && !stage;
 
     return (
@@ -80,9 +98,32 @@ export default function Library({ terms, topic, grok, learnedDays }: Props) {
             <Head title={topic ?? 'Library'} />
             <main className="pt-6">
                 {topic === null ? (
-                    <h1 className="font-serif text-4xl font-semibold tracking-tight">Library</h1>
+                    <div className="flex items-center justify-between gap-4">
+                        <h1 className="font-serif text-4xl font-semibold tracking-tight">Library</h1>
+                        <Button asChild>
+                            <Link href="/topics/new">New topic</Link>
+                        </Button>
+                    </div>
                 ) : (
-                    <TopicHeading name={topic} canRename={inTopic.length > 0} />
+                    <TopicHeading
+                        key={topic}
+                        name={topic}
+                        topic={current}
+                        canEdit={inTopic.length > 0 || inInbox > 0 || current !== undefined}
+                        canRemove={inTopic.length === 0 && inInbox === 0}
+                    />
+                )}
+                {status && (
+                    <p role="status" className="mt-3 font-medium">
+                        {status}
+                    </p>
+                )}
+                {inInbox > 0 && (
+                    <p className="mt-3">
+                        <Link href="/inbox" className="underline underline-offset-4">
+                            {words(inInbox)} to approve in your inbox
+                        </Link>
+                    </p>
                 )}
                 <div className="mt-6 flex flex-wrap gap-2">
                     <Input
@@ -110,11 +151,19 @@ export default function Library({ terms, topic, grok, learnedDays }: Props) {
                                     <span className="flex items-baseline justify-between gap-3">
                                         <span className="font-serif text-xl font-semibold">{name}</span>
                                         <span className="text-muted-foreground shrink-0 text-sm">
-                                            {learnedIn(group)} of {group.length} learned
+                                            {group.length > 0 ? `${learnedIn(group)} of ${group.length} learned` : 'No words yet'}
                                         </span>
                                     </span>
-                                    <span className="text-muted-foreground mt-1 line-clamp-2 text-sm">{group.map((t) => t.term).join(', ')}</span>
-                                    <Meter value={learnedIn(group)} max={group.length} label={`Learned in ${name}`} className="mt-3" />
+                                    <span className="text-muted-foreground mt-1 line-clamp-2 text-sm">
+                                        {group.length > 0
+                                            ? group.map((t) => t.term).join(', ')
+                                            : waiting[name]
+                                              ? `${words(waiting[name])} to approve in your inbox`
+                                              : made.find((t) => t.name === name)?.goal}
+                                    </span>
+                                    {group.length > 0 && (
+                                        <Meter value={learnedIn(group)} max={group.length} label={`Learned in ${name}`} className="mt-3" />
+                                    )}
                                 </Link>
                             </li>
                         ))}
@@ -149,7 +198,9 @@ export default function Library({ terms, topic, grok, learnedDays }: Props) {
                 {topic === null && query && !stage && shown.length === 0 && (
                     <>
                         <p className="mt-2">Nothing in your library matches "{search.trim()}".</p>
-                        <AskGrok grok={grok} about={search.trim()} />
+                        <Button asChild className="mt-4">
+                            <Link href={`/topics/new?idea=${encodeURIComponent(search.trim())}`}>Make a topic from this</Link>
+                        </Button>
                     </>
                 )}
             </main>
@@ -157,9 +208,11 @@ export default function Library({ terms, topic, grok, learnedDays }: Props) {
     );
 }
 
-function TopicHeading({ name, canRename }: { name: string; canRename: boolean }) {
+function TopicHeading({ name, topic, canEdit, canRemove }: { name: string; topic?: Topic; canEdit: boolean; canRemove: boolean }) {
     const [editing, setEditing] = useState(false);
-    const form = useForm({ from: name === NO_TOPIC ? null : name, to: name });
+    const form = useForm({ name, goal: topic?.goal ?? '', covers: topic?.covers ?? '' });
+    form.transform(({ name: to, goal, covers }) => ({ from: name === NO_TOPIC ? null : name, to, goal, covers }));
+    const errors = form.errors as Record<string, string>;
 
     return (
         <>
@@ -168,37 +221,56 @@ function TopicHeading({ name, canRename }: { name: string; canRename: boolean })
             </Link>
             {editing ? (
                 <form
-                    className="mt-2 flex flex-wrap items-center gap-2"
+                    className="mt-2 max-w-2xl space-y-4"
                     onSubmit={(e) => {
                         e.preventDefault();
                         form.patch('/topics', { preserveState: 'errors' });
                     }}
                 >
-                    <Input
-                        autoFocus
-                        required
-                        maxLength={120}
-                        aria-label="Topic name"
-                        onFocus={(e) => e.target.select()}
-                        className="bg-card w-full sm:w-96"
-                        value={form.data.to}
-                        onChange={(e) => form.setData('to', e.target.value)}
+                    <TopicFields
+                        values={form.data}
+                        errors={{ name: errors.to, goal: errors.goal, covers: errors.covers }}
+                        onChange={(field, value) => form.setData(field, value)}
                     />
-                    <Button disabled={form.processing}>Save</Button>
-                    <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
-                        Cancel
-                    </Button>
-                    <p className="text-muted-foreground w-full text-sm">Use the name of another topic to merge the two.</p>
+                    <p className="text-muted-foreground text-sm">
+                        New words are chosen to fit these. Use the title of another topic to merge the two.
+                    </p>
+                    <div className="flex gap-2">
+                        <Button disabled={form.processing}>Save</Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => {
+                                form.reset();
+                                form.clearErrors();
+                                setEditing(false);
+                            }}
+                        >
+                            Cancel
+                        </Button>
+                    </div>
                 </form>
             ) : (
-                <div className="mt-2 flex flex-wrap items-baseline gap-x-4">
-                    <h1 className="font-serif text-4xl font-semibold tracking-tight">{name}</h1>
-                    {canRename && (
-                        <button className="cursor-pointer text-sm underline underline-offset-4" onClick={() => setEditing(true)}>
-                            Rename
-                        </button>
-                    )}
-                </div>
+                <>
+                    <div className="mt-2 flex flex-wrap items-baseline gap-x-4">
+                        <h1 className="font-serif text-4xl font-semibold tracking-tight">{name}</h1>
+                        {canEdit && (
+                            <button className="cursor-pointer text-sm underline underline-offset-4" onClick={() => setEditing(true)}>
+                                Edit topic
+                            </button>
+                        )}
+                        {topic && canRemove && (
+                            <button
+                                className="cursor-pointer text-sm underline underline-offset-4"
+                                onClick={() => confirm(`Remove the topic "${name}"?`) && router.delete(`/topics/${topic.id}`)}
+                            >
+                                Remove
+                            </button>
+                        )}
+                    </div>
+                    {topic?.goal && <p className="mt-3 max-w-2xl">{topic.goal}</p>}
+                    {topic?.covers && <p className="text-muted-foreground mt-1 max-w-2xl text-sm">{topic.covers}</p>}
+                </>
             )}
         </>
     );

@@ -5,7 +5,7 @@ use laravel::mail::Address;
 use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use super::{ApiKey, Term, WordRequest};
+use super::{ApiKey, Term, Topic, TopicDraft, WordRequest};
 
 #[model]
 #[derive(Authenticatable, MustVerifyEmail)]
@@ -29,6 +29,10 @@ pub struct User {
 
     #[has_many]
     pub terms: HasMany<Term>,
+    #[has_many]
+    pub topics: HasMany<Topic>,
+    #[has_many]
+    pub topic_drafts: HasMany<TopicDraft>,
     #[has_many]
     pub word_requests: HasMany<WordRequest>,
     #[has_many]

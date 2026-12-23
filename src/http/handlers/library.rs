@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
@@ -6,10 +8,11 @@ use serde_json::{Value, json};
 
 use super::own;
 use crate::config::vocab::LEARNED_DAYS;
-use crate::models::{Suggestion, Term, TermUse, User};
+use crate::models::{Suggestion, Term, TermUse, Topic, User};
 use crate::services::grok_bot::{self, AskGrok};
 use crate::services::list_parser;
 use crate::services::term_inbox::{self, NewTerm};
+use crate::services::topics;
 
 #[laravel::query]
 pub struct Shelf {
@@ -28,10 +31,18 @@ pub async fn index(user: Authenticated<User>, Query(shelf): Query<Shelf>) -> lar
         .await?;
     let terms = terms.iter().map(listing).collect::<laravel::Result<Vec<_>>>()?;
 
+    let mut waiting: BTreeMap<String, usize> = BTreeMap::new();
+    let arrived = user.terms().filter(Term::status.eq(Term::INBOX));
+    for topic in arrived.pluck(Term::topic).await?.into_iter().flatten() {
+        *waiting.entry(topic).or_default() += 1;
+    }
+
     Ok(inertia::render(
         "library",
         props! {
             terms,
+            topics => user.topics().order_by(Topic::name).get().await?,
+            waiting,
             topic => shelf.topic.filter(|topic| !topic.is_empty()),
             grok => grok_bot::status(&user).await?,
             learnedDays => LEARNED_DAYS,
@@ -51,20 +62,12 @@ fn listing(term: &Term) -> laravel::Result<Value> {
 }
 
 pub async fn inbox(user: Authenticated<User>) -> laravel::Result<Page> {
-    let mut topics = user
-        .terms()
-        .filter(Term::topic.is_not_null())
-        .pluck(Term::topic)
-        .await?;
-    topics.sort();
-    topics.dedup();
-
     Ok(inertia::render(
         "inbox",
         props! {
             terms => user.terms().filter(Term::status.eq(Term::INBOX)).order_by(Term::id).get().await?,
             grok => grok_bot::status(&user).await?,
-            topics,
+            topics => topics::sorted_names(&user).await?,
         },
     ))
 }
@@ -83,26 +86,6 @@ pub async fn set_status(user: Authenticated<User>, Valid(form): Valid<SetStatus>
     update!(user.terms().filter(Term::id.is_in(form.ids)) { status: form.status }).await?;
 
     Ok(Redirect::back())
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-pub struct RenameTopic {
-    #[validate(max_length(120))]
-    from: Option<String>,
-    #[validate(required, max_length(120))]
-    to: String,
-}
-
-/// Rename a topic. Using the name of another one merges the two.
-pub async fn rename_topic(user: Authenticated<User>, Valid(form): Valid<RenameTopic>) -> laravel::Result<Redirect> {
-    let from = match &form.from {
-        Some(from) => Term::topic.eq(from),
-        None => Term::topic.is_null(),
-    };
-    update!(user.terms().filter(from) { topic: &form.to }).await?;
-
-    Ok(redirect!(index).with_query([("topic", &form.to)]))
 }
 
 #[laravel::input]

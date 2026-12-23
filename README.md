@@ -160,13 +160,13 @@ Turn the public endpoint off again afterwards. Your password and keys work on th
 2. Open that routine in Grok Bot, find its **Webhook** section, and copy the URL and the key.
 3. Paste both into Connections and choose **Connect**.
 
-You can now ask for words from the Inbox, from a Library search that finds nothing, or from the menu bar app. If nothing arrives within 15 minutes, Vocab marks the request as unanswered.
+You can now ask for words from the Inbox, from a topic in the Library, or from the menu bar app, and [turn a rough idea into a topic](#make-a-topic). If nothing arrives within 15 minutes, Vocab marks the request as unanswered.
 
 Before Grok is connected, you can paste one of its lists into the Inbox.
 
 ## Connect Claude and Claude Duet
 
-This is optional, and works alongside Grok. Claude gets the same three tools: read your progress, send words to your inbox, and log a word you used.
+This is optional, and works alongside Grok. Claude gets the same tools: read your progress, send words to your inbox, and log a word you used. It also sees `suggest-topics`, which only answers requests from the app.
 
 1. In the hosted web app, open **Settings**, then **Connections**, and choose **Create a Claude key**.
 2. On claude.ai, open the [connectors page](https://claude.ai/customize/connectors), choose **+ Add**, then **Add custom connector**. Enter `https://your-app/mcp` and continue.
@@ -212,7 +212,17 @@ Words you can see, such as "Trim sheet" or "Skeleton screen", come with a drawin
 
 ## Find a word for what you're doing
 
-The Library opens on your topics, such as Website UI or Coding. Open one to see its words grouped by category, or search across all of them. If a topic has no words yet, search for it and ask Grok for some. Rename a topic to the name of another to merge the two.
+The Library opens on your topics, such as Website UI or Coding. Open one to see its words grouped by category, or search across all of them.
+
+### Make a topic
+
+1. In the Library, choose **New topic** and type a rough idea, such as "making water look good in my game". A search that finds nothing offers this too.
+2. Choose **Suggest topics**. Grok sends three specific titles, each with what you could ask for, what belongs in it and a few sample words. To skip this, choose **Use this as the title**.
+3. Pick one, change anything you like, and choose **Create topic**. Grok starts on the words, and they arrive in your **Inbox**.
+
+Words are chosen for the exact title and description, now and each time you ask for more, and they are filed under that title. **Edit topic** changes both. Using the title of another topic merges the two.
+
+Suggestions and words need the [Grok webhook](#ask-it-for-more-from-the-app). If you connected Grok before topics were added, have it reload the Vocab connector so that it sees the new `suggest-topics` tool. The routine and its webhook stay the same.
 
 ## Does the word change anything?
 

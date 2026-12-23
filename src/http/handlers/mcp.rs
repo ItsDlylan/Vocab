@@ -7,9 +7,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::config::vocab::LEARNED_DAYS;
-use crate::models::{Term, User};
+use crate::models::{Term, Topic, TopicOption, User};
 use crate::services::term_inbox::{self, NewTerm};
-use crate::services::{grok_bot, study};
+use crate::services::{grok_bot, study, topics};
 
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -95,6 +95,10 @@ async fn run(user: &User, call: &Call) -> laravel::Result<Option<Outcome>> {
             Ok(input) => add_terms(user, input).await?,
             Err(problem) => Err(problem),
         },
+        "suggest-topics" => match read::<SuggestTopics>(arguments).await? {
+            Ok(input) => suggest_topics(user, input).await?,
+            Err(problem) => Err(problem),
+        },
         "get-progress" => Ok(get_progress(user).await?),
         "log-use" => match read::<LogUse>(arguments).await? {
             Ok(input) => log_use(user, input).await?,
@@ -147,10 +151,31 @@ async fn add_terms(user: &User, input: AddTerms) -> laravel::Result<Outcome> {
         return Ok(Err(format!("terms.{index}.situations: Give two situations.")));
     }
 
-    let result = term_inbox::add(user, input.terms, Some(&input.topic), "grok", Term::INBOX).await?;
+    let asked = grok_bot::topic_asked(user, input.request_id).await?;
+    let topic = asked.unwrap_or(input.topic);
+    let result = term_inbox::add(user, input.terms, Some(&topic), "grok", Term::INBOX).await?;
     grok_bot::answered(user, input.request_id, result.added.len()).await?;
 
     Ok(Ok(json!(result)))
+}
+
+#[laravel::input]
+struct SuggestTopics {
+    request_id: i64,
+    #[validate(required, max_items(4))]
+    topics: Vec<TopicOption>,
+}
+
+async fn suggest_topics(user: &User, input: SuggestTopics) -> laravel::Result<Outcome> {
+    let count = input.topics.len();
+    if !grok_bot::shaped(user, input.request_id, input.topics).await? {
+        return Ok(Err(format!(
+            "There is no topic idea with request_id {}.",
+            input.request_id
+        )));
+    }
+
+    Ok(Ok(json!({ "suggested": count })))
 }
 
 async fn get_progress(user: &User) -> laravel::Result<Value> {
@@ -162,13 +187,16 @@ async fn get_progress(user: &User) -> laravel::Result<Value> {
             .map(|t| t.term.as_str())
             .collect()
     };
-    let mut topics: Vec<&str> = terms.iter().filter_map(|t| t.topic.as_deref()).collect();
-    topics.sort_unstable();
-    topics.dedup();
+    let described = user.topics().order_by(Topic::name).get().await?;
+    let described: Vec<Value> = described
+        .iter()
+        .map(|topic| json!({ "name": topic.name, "goal": topic.goal, "covers": topic.covers }))
+        .collect();
 
     Ok(json!({
         "days_used_in_last_30": study::used_days(user).await?,
-        "topics": topics,
+        "topics": topics::sorted_names(user).await?,
+        "topic_details": described,
         "learned": named(Term::ACTIVE, &|t| t.held_days >= LEARNED_DAYS),
         "learning": named(Term::ACTIVE, &|t| t.level > Some(0) && t.held_days < LEARNED_DAYS),
         "missed_last_time": named(Term::ACTIVE, &|t| t.level == Some(0)),
@@ -252,9 +280,36 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "suggest-topics",
+            "title": "Suggest Topics",
+            "description": "Answer a webhook request to turn the owner's rough idea into topics. The owner picks one, and its name becomes the title that words are generated from. Only call this with a request_id from such a request.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "request_id": { "type": "integer", "description": "The request_id that the webhook request came with." },
+                    "topics": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 4,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": text("The title: two to six plain words that say exactly what kind of work the words are for. At most 120 characters."),
+                                "goal": text("One sentence on what the owner could ask an AI agent for after learning the words. At most 500 characters."),
+                                "covers": text("One or two sentences on what belongs in the topic and what doesn't. At most 1,000 characters."),
+                                "examples": texts(5, "Three to five terms it would teach that the owner doesn't have yet.")
+                            },
+                            "required": ["name", "goal", "covers", "examples"]
+                        }
+                    }
+                },
+                "required": ["request_id", "topics"]
+            }
+        },
+        {
             "name": "get-progress",
             "title": "Get Progress",
-            "description": "See which terms the owner has learned, is still learning, keeps missing, has not started or chose to skip, plus how often they use words for real and the topics their words are filed under.",
+            "description": "See which terms the owner has learned, is still learning, keeps missing, has not started or chose to skip, plus how often they use words for real the topics their words are filed under, and what the owner wants from the topics they described.",
             "inputSchema": { "type": "object", "properties": {} },
             "annotations": { "readOnlyHint": true }
         },

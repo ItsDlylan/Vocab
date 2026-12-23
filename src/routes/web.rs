@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{account, answers, connections, library, profile, today};
+use crate::http::handlers::{account, answers, connections, library, profile, today, topics};
 
 pub fn routes(route: &mut Router) {
     route.redirect("/", "/today");
@@ -15,7 +15,11 @@ pub fn routes(route: &mut Router) {
         route.post("/terms/{term}/used", today::mark_used);
 
         route.get("/library", library::index);
-        route.patch("/topics", library::rename_topic);
+        route.get("/topics/new", topics::new);
+        route.post("/topics/shape", topics::shape);
+        route.post("/topics", topics::store);
+        route.patch("/topics", topics::update);
+        route.delete("/topics/{topic}", topics::destroy);
         route.get("/inbox", library::inbox);
         route.post("/inbox", library::import);
         route.post("/inbox/ask", library::ask);

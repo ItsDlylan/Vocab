@@ -8,3 +8,4 @@ pub mod progress;
 pub mod study;
 pub mod suggestions;
 pub mod term_inbox;
+pub mod topics;
