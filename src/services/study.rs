@@ -9,11 +9,20 @@ use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
 use super::{answers, days, grok_bot, points, suggestions};
-use crate::config::vocab::{INTERVALS, LEARNED_DAYS, vocab};
+use crate::config::vocab::{INTERVALS, LEARNED_DAYS, LEARNING_DAYS, vocab};
 use crate::models::{Review, Term, TermUse, User};
 
 /// Prompts to write per day before the app stops offering.
 const WRITE_PER_DAY: u64 = 3;
+
+/// Hints given before an answer: none, the meaning, then the first letter and word count.
+const LAST_HINT: i64 = 2;
+
+/// The level from which a word's question varies: it has been recalled on two different days.
+const VARIED_LEVEL: i64 = 3;
+
+/// A word being relearned returns early once this many other cards have come between.
+const CARDS_BETWEEN: u64 = 2;
 
 const MINUTES_PER_DAY: i64 = 1440;
 
@@ -38,6 +47,8 @@ pub async fn snapshot(user: &User, extra: bool) -> laravel::Result<Value> {
         "used_days": used_days(user).await?,
         "next_due": next_due.and_then(|term| term.due_at),
         "paused": load(user).await? >= vocab().max_cards,
+        "learning": learning(user).await?,
+        "learning_limit": vocab().learning,
         "points": points::total(user).await?,
         "grok": grok_bot::status(user).await?,
         // These name words, so they wait until no card is asking for one.
@@ -48,8 +59,11 @@ pub async fn snapshot(user: &User, extra: bool) -> laravel::Result<Value> {
 }
 
 /// Check a typed answer and schedule the word before anything is revealed.
-/// `hinted` marks the second try, after a hint.
-pub async fn answer(term: &Term, answer: Option<&str>, hinted: bool) -> laravel::Result<Value> {
+/// `hinted` marks a try after a hint. `hints` counts the hints shown, and leaves a wrong try open while more remain.
+/// Older menu bar apps don't send it.
+pub async fn answer(term: &Term, answer: Option<&str>, hinted: bool, hints: Option<i64>) -> laravel::Result<Value> {
+    let last_hint = hints.map_or(hinted, |hints| hints >= LAST_HINT);
+    let hinted = hinted || hints > Some(0);
     let answer = answer.map(str::trim).filter(|answer| !answer.is_empty());
     let cue = cue(term).await?.0;
     let gap = term.reviewed_at.map(|at| at.diff_in_minutes(&days::now()));
@@ -66,11 +80,13 @@ pub async fn answer(term: &Term, answer: Option<&str>, hinted: bool) -> laravel:
         .await
     };
 
-    if checked == Review::ALTERNATIVE && !hinted {
+    if checked == Review::ALTERNATIVE && !last_hint {
         log(checked).await?;
-        let first: String = term.term.chars().take(1).collect();
 
-        return Ok(json!({ "result": checked, "hint": first.to_uppercase(), "words": count_words(&term.term) }));
+        return Ok(json!({ "result": checked, "hint": first_letter(&term.term), "words": count_words(&term.term) }));
+    }
+    if checked == Review::MISS && answer.is_some() && hints.is_some() && !last_hint {
+        return Ok(json!({ "result": "wrong" }));
     }
     let result = match checked {
         Review::CORRECT if hinted => Review::HINTED,
@@ -103,6 +119,20 @@ pub async fn answer(term: &Term, answer: Option<&str>, hinted: bool) -> laravel:
         },
         "write": !missed && written_today(term.user_id).await? < WRITE_PER_DAY,
     }))
+}
+
+/// Start a new word once its lesson is done. It is tested after a couple of other cards.
+pub async fn learn(term: &Term) -> laravel::Result<()> {
+    let now = days::now();
+    update!(Term::query().filter(Term::id.eq(term.id) & Term::level.is_null()) {
+        level: 0,
+        due_at: now.plus(INTERVALS[0].minutes()),
+        introduced_at: now,
+        reviewed_at: now,
+    })
+    .await?;
+
+    Ok(())
 }
 
 /// Keep a prompt written while studying, unless it is a resent copy.
@@ -231,7 +261,9 @@ async fn schedule(term: &Term, result: &str, gap: Option<i64>) -> laravel::Resul
         _ => term.held_days.max(gap.unwrap_or(0) / MINUTES_PER_DAY),
     };
 
-    let still_due = Term::due_at.is_null() | Term::due_at.le(now);
+    // `card` may bring a word being relearned back early.
+    let soon = Term::level.eq(0) & Term::due_at.le(now.plus(INTERVALS[0].minutes()));
+    let still_due = Term::due_at.is_null() | Term::due_at.le(now) | soon;
     let changed = update!(Term::query().filter(Term::id.eq(term.id)).filter(still_due) {
         level: next,
         resume_level: resume,
@@ -245,7 +277,7 @@ async fn schedule(term: &Term, result: &str, gap: Option<i64>) -> laravel::Resul
     Ok(changed > 0)
 }
 
-/// The question only. The word itself stays on the server until it is answered.
+/// The question. The word itself stays on the server until it is answered, unless it is new and this is its lesson.
 async fn card(user: &User, extra: bool) -> laravel::Result<Option<Value>> {
     let due = user
         .terms()
@@ -254,23 +286,60 @@ async fn card(user: &User, extra: bool) -> laravel::Result<Option<Value>> {
         .order_by(Term::id)
         .first()
         .await?;
-    let Some(term) = (match due {
-        Some(term) => Some(term),
-        None => next_new(user, extra).await?,
-    }) else {
+    let mut next = due;
+    if next.is_none() {
+        next = early(user).await?;
+    }
+    if next.is_none() {
+        next = next_new(user, extra).await?;
+    }
+    let Some(term) = next else {
         return Ok(None);
     };
     let (kind, text) = cue(&term).await?;
+    let is_new = term.level.is_none();
+    // The meaning is no hint if it is the question, or names the word.
+    let meaning =
+        Some(&term.definition).filter(|text| kind != "meaning" && !answers::contains(text, answers::forms(&term)));
+    let hints = json!({ "meaning": meaning, "letter": first_letter(&term.term), "words": count_words(&term.term) });
+    let lesson = if is_new {
+        Some(Term::query().with(Term::trials).find_or_fail(term.id).await?.reveal())
+    } else {
+        None
+    };
 
     Ok(Some(json!({
         "id": term.id,
         "topic": term.topic,
-        "is_new": term.level.is_none(),
+        "is_new": is_new,
+        "lesson": lesson,
+        "hints": hints,
         "cue": { "kind": kind, "text": text },
     })))
 }
 
-/// What to answer from, as its kind and text. It changes between reviews, so one sentence can't become the thing you memorize.
+/// A word being relearned, once enough other cards have come after it.
+async fn early(user: &User) -> laravel::Result<Option<Term>> {
+    let soon = days::now().plus(INTERVALS[0].minutes());
+    let relearning = user
+        .terms()
+        .filter(Term::is_active() & Term::level.eq(0) & Term::due_at.le(soon))
+        .order_by(Term::due_at)
+        .order_by(Term::id)
+        .get()
+        .await?;
+    for term in relearning {
+        let Some(at) = term.reviewed_at else { continue };
+        if user.terms().filter(Term::reviewed_at.gt(at)).count().await? >= CARDS_BETWEEN {
+            return Ok(Some(term));
+        }
+    }
+
+    Ok(None)
+}
+
+/// What to answer from, as its kind and text. It stays the same until the word has been recalled on two days,
+/// then changes between reviews, so one sentence can't become the thing you memorize.
 async fn cue(term: &Term) -> laravel::Result<(&'static str, String)> {
     let mut cues: Vec<_> = [("situation", term.situation(0)), ("vague", term.weak_prompt.as_deref())]
         .into_iter()
@@ -278,11 +347,12 @@ async fn cue(term: &Term) -> laravel::Result<(&'static str, String)> {
         .collect();
     let seen = term
         .reviews()
-        .filter(Review::result.ne(Review::ALTERNATIVE))
+        .filter(Review::result.ne(Review::ALTERNATIVE) & Review::level.ge(VARIED_LEVEL))
         .pluck(Review::cue)
         .await?;
+    let varied = term.level >= Some(VARIED_LEVEL);
 
-    if let Some(held) = term.situation(1) {
+    if let Some(held) = term.situation(1).filter(|_| varied) {
         if seen.iter().any(|cue| cue == "held") {
             cues.push(("held", held));
         } else if term
@@ -296,19 +366,15 @@ async fn cue(term: &Term) -> laravel::Result<(&'static str, String)> {
     if cues.is_empty() {
         cues.push(("meaning", &term.definition));
     }
-    let (kind, text) = cues[seen.len() % cues.len()];
+    let turn = if varied { seen.len() + 1 } else { 0 };
+    let (kind, text) = cues[turn % cues.len()];
 
     Ok((kind, text.to_owned()))
 }
 
 async fn next_new(user: &User, extra: bool) -> laravel::Result<Option<Term>> {
-    let introduced = user
-        .terms()
-        .filter(Term::introduced_at.ge(days::today()?))
-        .count()
-        .await?;
     let limits = vocab();
-    if !extra && (introduced >= limits.new_per_day || load(user).await? >= limits.max_cards) {
+    if !extra && (learning(user).await? >= limits.learning || load(user).await? >= limits.max_cards) {
         return Ok(None);
     }
 
@@ -318,6 +384,16 @@ async fn next_new(user: &User, extra: bool) -> laravel::Result<Option<Term>> {
         .order_by(db::raw!("CASE WHEN origin = 'starter' THEN 1 ELSE 0 END"))
         .order_by(Term::id)
         .first()
+        .await
+}
+
+/// Words started lately and not yet recalled on a later day.
+async fn learning(user: &User) -> laravel::Result<u64> {
+    user.terms()
+        .filter(Term::is_active() & Term::level.lt(2))
+        .filter(Term::held_days.eq(0) & Term::resume_level.is_null())
+        .filter(Term::introduced_at.gt(days::now().minus(LEARNING_DAYS.days())))
+        .count()
         .await
 }
 
@@ -339,6 +415,10 @@ async fn load(user: &User) -> laravel::Result<u64> {
 
 /// The studied word they named instead, to show the difference.
 async fn mixed_up(term: &Term, answer: &str) -> laravel::Result<Option<Value>> {
+    // A sentence can hold another word by chance.
+    if answers::is_sentence(answer) {
+        return Ok(None);
+    }
     let studied = Term::query()
         .filter(Term::user_id.eq(term.user_id) & Term::is_active())
         .filter(Term::id.ne(term.id) & Term::level.is_not_null())
@@ -404,6 +484,10 @@ fn shorten(answer: &str) -> String {
         Some((end, _)) => format!("{}...", answer[..end].trim_end()),
         None => answer.to_owned(),
     }
+}
+
+fn first_letter(term: &str) -> String {
+    term.chars().take(1).collect::<String>().to_uppercase()
 }
 
 fn count_words(term: &str) -> usize {

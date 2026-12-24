@@ -54,8 +54,15 @@ impl Server {
     }
 
     /// Check a typed answer. An empty one means "show me".
-    pub fn answer(&self, id: i64, answer: &str, hinted: bool) -> Result<Value, String> {
-        self.fetch("POST", &format!("terms/{id}/answer"), Some(json!({ "answer": answer, "hinted": hinted })), "result")
+    /// `hints` counts the hints shown.
+    pub fn answer(&self, id: i64, answer: &str, hints: u8) -> Result<Value, String> {
+        let body = json!({ "answer": answer, "hinted": hints > 0, "hints": hints });
+        self.fetch("POST", &format!("terms/{id}/answer"), Some(body), "result")
+    }
+
+    /// Start a new word once its lesson is done.
+    pub fn learn(&self, id: i64) -> Result<Value, String> {
+        self.fetch("POST", &format!("terms/{id}/learn"), Some(json!({})), "saved")
     }
 
     /// Keep a prompt written while studying.
@@ -177,9 +184,10 @@ mod tests {
         let words = server.words().unwrap();
         let word = words["words"].as_array().unwrap().iter().find(|w| w["id"] == id).unwrap();
         let term = word["term"].as_str().unwrap();
-        assert!(!first.to_string().contains(term));
-        let answered = server.answer(id, term, false).unwrap();
+        assert_eq!(first["card"]["lesson"]["term"], term);
+        let answered = server.answer(id, term, 0).unwrap();
         assert_eq!((answered["result"].as_str(), answered["term"]["term"].as_str()), (Some("correct"), Some(term)));
+        server.learn(id).unwrap();
         server.practice(id, "Mine").unwrap();
         let next = server.mark_used(id, Some("A real prompt")).unwrap();
         assert_eq!(next["used_days"], 1);

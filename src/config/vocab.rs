@@ -13,18 +13,21 @@ pub const INTERVALS: [i64; 8] = [
     120 * 1440,
 ];
 
+/// A new word that won't stick gives up its place among those being learned after this long.
+pub const LEARNING_DAYS: i64 = 3;
+
 /// A word counts as learned once it is recalled unaided after a gap this long.
 pub const LEARNED_DAYS: i64 = 14;
 
 #[derive(Debug, Clone, Section)]
 pub struct Vocab {
-    /// Decides when a new day starts, for the daily limits and counts.
+    /// Decides when a new day starts, for the daily counts.
     #[env("VOCAB_TIMEZONE", default = "America/Chicago")]
     pub timezone: String,
 
-    /// New words introduced per day before the app says you are caught up.
-    #[env("VOCAB_NEW_PER_DAY", default = 10)]
-    pub new_per_day: u64,
+    /// New words learned at once. Another joins when one is recalled on a later day.
+    #[env("VOCAB_LEARNING", default = 3)]
+    pub learning: u64,
 
     /// New words also wait while today's answers plus the reviews due within a day reach this.
     #[env("VOCAB_MAX_CARDS", default = 30)]

@@ -14,6 +14,8 @@ pub struct Answer {
     answer: Option<String>,
     #[serde(default)]
     hinted: bool,
+    #[validate(between(0, 2))]
+    hints: Option<i64>,
 }
 
 #[laravel::input]
@@ -26,7 +28,16 @@ pub struct Practice {
 pub async fn answer(user: Authenticated<User>, term: Term, Valid(form): Valid<Answer>) -> laravel::Result<Json<Value>> {
     own(&user, &term)?;
 
-    Ok(Json(study::answer(&term, form.answer.as_deref(), form.hinted).await?))
+    Ok(Json(
+        study::answer(&term, form.answer.as_deref(), form.hinted, form.hints).await?,
+    ))
+}
+
+pub async fn learn(user: Authenticated<User>, term: Term) -> laravel::Result<Json<Value>> {
+    own(&user, &term)?;
+    study::learn(&term).await?;
+
+    Ok(Json(json!({ "saved": true })))
 }
 
 pub async fn practice(

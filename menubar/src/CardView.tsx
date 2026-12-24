@@ -1,7 +1,9 @@
 import { type FormEvent, useState } from "react";
-import { type Answered, type Card, type Hint, cueTitle, pictureUrl, hintText, verdict } from "../../resources/js/lib/study";
+import { type Answered, type Card, type Hint, cueTitle, hintLines, hintText, nextHint, pictureUrl, verdict } from "../../resources/js/lib/study";
 import * as api from "./api";
 import { Example } from "./Example";
+import { Lesson } from "./Lesson";
+import { Recall } from "./Recall";
 
 interface Props {
   card: Card;
@@ -10,10 +12,18 @@ interface Props {
   onNext: () => void;
 }
 
-/** Name the word from a problem, write a prompt with it, then see the example. */
-export function CardView({ card, onStart, onNext }: Props) {
+export function CardView(props: Props) {
+  const { lesson } = props.card;
+  return lesson ? <Lesson {...props} word={lesson} /> : <Question {...props} />;
+}
+
+/** Name the word from a problem, with hints if needed. Then write a prompt with it, or type it from memory after a miss. */
+function Question({ card, onStart, onNext }: Props) {
   const [text, setText] = useState("");
   const [hint, setHint] = useState<Hint | null>(null);
+  const [shown, setShown] = useState(0);
+  const [wrong, setWrong] = useState(false);
+  const [recalling, setRecalling] = useState(false);
   const [answered, setAnswered] = useState<Answered | null>(null);
   const [mine, setMine] = useState("");
   const [compared, setCompared] = useState(false);
@@ -30,12 +40,20 @@ export function CardView({ card, onStart, onNext }: Props) {
 
   const answer = (said: string) =>
     send(async () => {
-      const result = await api.answer(card.id, said, hint !== null);
+      const result = await api.answer(card.id, said, shown);
       if (result.result === "alternative") {
         setHint(result);
+        setWrong(false);
+        setShown(2);
+        setText("");
+      } else if (result.result === "wrong") {
+        setWrong(true);
+        setShown(nextHint(card, shown) ?? 2);
         setText("");
       } else setAnswered(result);
     });
+
+  const more = nextHint(card, shown);
 
   const compare = (e: FormEvent) => {
     e.preventDefault();
@@ -65,15 +83,18 @@ export function CardView({ card, onStart, onNext }: Props) {
             <label htmlFor="answer">{cueTitle(card)}</label>
           </h1>
           <p className="clue">{card.cue.text}</p>
-          {hint && (
-            <p className="hinted" role="status">
-              {hintText(hint)}
-            </p>
-          )}
+          <div role="status">
+            {wrong && <p className="hinted">That isn't it. Here is a hint.</p>}
+            {(hint ? [hintText(hint)] : hintLines(card, shown)).map((line) => (
+              <p className="hinted" key={line}>
+                {line}
+              </p>
+            ))}
+          </div>
           <input
             id="answer"
             className="typed"
-            key={hint ? "hinted" : "first"}
+            key={shown}
             autoFocus
             autoComplete="off"
             autoCapitalize="off"
@@ -90,9 +111,23 @@ export function CardView({ card, onStart, onNext }: Props) {
           {problem}
         </section>
         <footer>
-          <button type="button" disabled={busy} onClick={() => answer("")}>
-            {card.is_new ? "Show me" : "I don't remember"}
-          </button>
+          {more ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                onStart();
+                setWrong(false);
+                setShown(more);
+              }}
+            >
+              Give me a hint
+            </button>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => answer("")}>
+              Show me the word
+            </button>
+          )}
           <button className="primary" disabled={busy || !text.trim()}>
             Check
           </button>
@@ -104,6 +139,12 @@ export function CardView({ card, onStart, onNext }: Props) {
   const { term, earned, mixed_up } = answered;
   const writing = answered.write && !compared;
   const own = mine.trim();
+  const missed = answered.result === "miss";
+
+  if (recalling) {
+    return <Recall cue={card.cue.text} term={term.term} busy={busy} error={error} onDone={onNext} onLook={() => setRecalling(false)} />;
+  }
+
   const top = (
     <>
       <p className="verdict" role="status">
@@ -183,8 +224,8 @@ export function CardView({ card, onStart, onNext }: Props) {
         )}
       </section>
       <footer>
-        <button className="primary" autoFocus onClick={onNext}>
-          Next
+        <button className="primary" autoFocus onClick={missed ? () => setRecalling(true) : onNext}>
+          {missed ? "Hide it and type it" : "Next"}
         </button>
       </footer>
     </>

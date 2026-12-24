@@ -2,13 +2,11 @@
 
 use crate::models::{Review, Term};
 
-/// Longer answers are descriptions, not names.
+/// Longer answers are sentences, which must contain the exact word.
 const MAX_WORDS: usize = 6;
 
 pub fn check(term: &Term, answer: &str) -> &'static str {
-    let right = std::iter::once(&term.term).chain(term.accepted());
-
-    if names(answer, right) {
+    if names(answer, forms(term)) {
         Review::CORRECT
     } else if names(answer, term.alternatives()) {
         Review::ALTERNATIVE
@@ -17,10 +15,30 @@ pub fn check(term: &Term, answer: &str) -> &'static str {
     }
 }
 
+/// The word and the other ways to say it.
+pub fn forms(term: &Term) -> impl Iterator<Item = &String> {
+    std::iter::once(&term.term).chain(term.accepted())
+}
+
+pub fn is_sentence(answer: &str) -> bool {
+    plain(answer).split(' ').count() > MAX_WORDS
+}
+
+pub fn contains<'a>(text: &str, forms: impl IntoIterator<Item = &'a String>) -> bool {
+    let text = format!(" {} ", plain(text));
+
+    forms
+        .into_iter()
+        .any(|form| text.contains(&format!(" {} ", plain(form))))
+}
+
 pub fn names<'a>(answer: &str, forms: impl IntoIterator<Item = &'a String>) -> bool {
     let said = plain(answer);
-    if said.is_empty() || said.split(' ').count() > MAX_WORDS {
+    if said.is_empty() {
         return false;
+    }
+    if is_sentence(answer) {
+        return contains(answer, forms);
     }
 
     // "use a trim sheet" names it; so does "trimsheet" or a small slip.

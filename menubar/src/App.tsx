@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Snapshot, type Suggestion, type Word, fromNow } from "../../resources/js/lib/study";
+import { type Snapshot, type Suggestion, type Word, fromNow, whyWaiting } from "../../resources/js/lib/study";
 import * as api from "./api";
 import { AskGrok } from "./AskGrok";
 import { CardView } from "./CardView";
@@ -166,7 +166,7 @@ export function App() {
             <h1>Caught up</h1>
             <p className="definition">
               {snap.next_due && `Your next review is ${fromNow(snap.next_due)}. `}
-              {snap.paused && snap.started < snap.total && "New words are waiting until you have fewer reviews. "}
+              {whyWaiting(snap)}{" "}
               {snap.inbox > 0 && `${snap.inbox} new ${snap.inbox === 1 ? "word is" : "words are"} waiting in your inbox.`}
             </p>
             {(snap.round || snap.suggestion) && (

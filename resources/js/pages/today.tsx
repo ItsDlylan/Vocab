@@ -4,11 +4,11 @@ import { StudyCard } from '@/components/study-card';
 import { TermPrompt } from '@/components/term-prompt';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
-import { type Snapshot, type Suggestion, describeRequest, fromNow } from '@/lib/study';
+import { type Snapshot, type Suggestion, describeRequest, fromNow, whyWaiting } from '@/lib/study';
 import { Head, Link, router } from '@inertiajs/react';
 
 export default function Today(snapshot: Snapshot) {
-    const { card, total, inbox, next_due, started, grok, suggestion, paused, round } = snapshot;
+    const { card, total, inbox, next_due, started, grok, suggestion, round } = snapshot;
 
     return (
         <AppLayout>
@@ -22,7 +22,7 @@ export default function Today(snapshot: Snapshot) {
                             <h1 className="font-serif text-5xl font-semibold tracking-tight">Caught up</h1>
                             <p className="mt-5 text-lg">
                                 {next_due && `Your next review is ${fromNow(next_due)}. `}
-                                {started < total && paused && 'New words are waiting until you have fewer reviews.'}
+                                {whyWaiting(snapshot)}
                                 {started === total && "You've started every word you have."}
                             </p>
                             {round && <p className="mt-3">Open the menu bar app to steer Claude with "{round.term}" today.</p>}

@@ -1,11 +1,14 @@
 // Shared by the web app and the menu bar app (menubar/src).
 
-/** The question only. The word stays on the server until it is answered. */
+/** The question. The word stays on the server until it is answered, unless it is new. */
 export interface Card {
     id: number;
     topic: string | null;
     is_new: boolean;
     cue: { kind: 'situation' | 'vague' | 'held' | 'meaning'; text: string };
+    /** A new word, to be taught before it is tested. Missing from servers before lessons were added. */
+    lesson?: Word | null;
+    hints?: { meaning: string | null; letter: string; words: number };
 }
 
 /** A word with everything about it. */
@@ -38,6 +41,11 @@ export interface Hint {
     result: 'alternative';
     hint: string;
     words: number;
+}
+
+/** A wrong try, with another hint to come. */
+export interface Wrong {
+    result: 'wrong';
 }
 
 export interface Answered {
@@ -76,6 +84,28 @@ export function describeTrial({ vague_hits, word_hits, plain_hits, tries }: Tria
     return 'Too close to call.';
 }
 
+/** How many hints will have been shown after the next one, or null when none are left. */
+export function nextHint({ hints }: Card, shown: number): number | null {
+    if (!hints || shown >= 2) return null;
+    return shown === 0 && hints.meaning ? 1 : 2;
+}
+
+const countWords = (words: number) => (words === 1 ? 'one word' : `${words} words`);
+
+export function hintLines({ hints }: Card, shown: number): string[] {
+    if (!hints) return [];
+    return [
+        ...(shown >= 1 && hints.meaning ? [`Meaning: ${hints.meaning}`] : []),
+        ...(shown >= 2 ? [`It is ${countWords(hints.words)}, starting with ${hints.letter}.`] : []),
+    ];
+}
+
+/** Whether the word was typed from memory. Capitals, spaces and punctuation don't matter. */
+export function typedWord(said: string, term: string): boolean {
+    const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    return plain(said).includes(plain(term));
+}
+
 export const cueTitle = ({ cue, is_new }: Card): string => {
     if (cue.kind === 'meaning') return is_new ? 'New word. Any guess what this is called?' : 'What is this called?';
     if (cue.kind === 'vague') return 'Someone wrote this prompt. Which word would sharpen it?';
@@ -88,8 +118,7 @@ export function verdict({ result, first, term, next_due }: Answered): string {
     return first ? `This one is called ${term.term}. It comes back ${fromNow(next_due)}.` : `Not this time. It comes back ${fromNow(next_due)}.`;
 }
 
-export const hintText = ({ hint, words }: Hint): string =>
-    `That fits too. Vocab is after another one: ${words === 1 ? 'one word' : `${words} words`}, starting with ${hint}.`;
+export const hintText = ({ hint, words }: Hint): string => `That fits too. Vocab is after another one: ${countWords(words)}, starting with ${hint}.`;
 
 export interface Snapshot {
     /** While this is set, `recent`, `suggestion` and `round` stay empty, because they name words. */
@@ -105,6 +134,9 @@ export interface Snapshot {
     next_due: string | null;
     /** New words are waiting because there are enough reviews. */
     paused: boolean;
+    /** New words not yet recalled on a later day, and how many of those there can be before others wait. */
+    learning?: number;
+    learning_limit?: number;
     points: number;
     recent: Word[];
     grok: GrokStatus;
@@ -123,6 +155,14 @@ export interface Suggestion {
     place: string;
     why: string;
     prompt: string;
+}
+
+/** Why no new word is offered, if some are left. */
+export function whyWaiting({ started, total, paused, learning = 0, learning_limit = Infinity }: Snapshot): string {
+    if (started >= total) return '';
+    if (paused) return 'New words are waiting until you have fewer reviews.';
+    if (learning < learning_limit) return '';
+    return `You are learning ${learning} words. Recall one on another day and the next new word joins.`;
 }
 
 export interface GrokStatus {

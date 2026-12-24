@@ -11,6 +11,7 @@ pub fn routes(route: &mut Router) {
         route.get("/today", today::show);
         route.get("/progress", today::progress);
         route.post("/terms/{term}/answer", answers::answer);
+        route.post("/terms/{term}/learn", answers::learn);
         route.post("/terms/{term}/practice", answers::practice);
         route.post("/terms/{term}/used", today::mark_used);
 
